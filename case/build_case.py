@@ -55,7 +55,7 @@ POST_H_MIN = 1.5                         # shortest cover pad that lands on each
 PWR_SCREW_L, PWR_HEAD_H, PWR_HEAD_R = 6.0, 2.4, 2.8   # M3x6 pan head (ISO 7045: 5.6 mm head, 2.4 tall)
 PWR_HEAD_SINK = 0.5                      # head top this far below the cover's back face
 PWR_PAD_R = 5.0                          # pad radius (wide enough to surround the head recess)
-BOARD_INSET = 25.0                       # MatrixPortal's power/HUB75 edge -> +X end wall: room for the lugs and cables
+BOARD_INSET = 20.0                       # MatrixPortal's power/HUB75 edge -> +X end wall: room for the lugs and cables
 HOOK_U    = 12.0                         # snap hooks: distance from USB edge (fab-print u)
 HOOK_W, HOOK_T, HOOK_CATCH, HOOK_GAP = (6.0, 2.0, 0.6, 0.4) if FDM else (5.0, 1.2, 0.8, 0.4)
 PILOT_R = 1.4 if FDM else 1.3            # M3 thread-forming pilot radius (FDM holes print undersize)
@@ -83,15 +83,18 @@ SOCK_Z_C = (Z_PB + Z_CI) / 2       # socket axis height
 # MatrixPortal placement: HUB75 edge 1 mm from the +X end wall, USB/button edge facing inward
 # (the extension cable's plug needs ~35 mm in front of the board's USB-C port).
 BX_USB = IN_L/2 - BOARD_INSET - PCB_L   # X of USB/button edge
-BY_V0 = -IN_H/2 + (3.5 if FDM else 2.5) + PCB_W      # Y of the fab print's bottom edge (board is rotated 180deg);
-                                   # 2.5 mm off the bottom wall leaves room for a snap hook
+# The board's top (component) side faces the cover. Seen from the back, its fab-print +u runs along +X
+# and +v along +Y, so the USB-C port (v = 8.4) sits near the bottom wall, not near the middle.
+# (Checked against a print: an earlier mirrored mapping put the plug into a cover-screw block.)
+BY_V0 = -IN_H/2 + (3.5 if FDM else 2.5)   # Y of the fab print's v = 0 edge, the one nearest the bottom wall;
+                                   # this far off the wall leaves room for a snap hook
 def bxy(u, v):                     # fab-print coords (u from USB edge, v from bottom) -> X,Y
-    return BX_USB + u, BY_V0 - v
+    return BX_USB + u, BY_V0 + v
 POSTS = [bxy(PCB_L - POST_FROM_HUB_EDGE, PCB_W/2 - POST_SPACING/2),
          bxy(PCB_L - POST_FROM_HUB_EDGE, PCB_W/2 + POST_SPACING/2)]
-USB_Y = BY_V0 - 8.4
-BTN_Y = [BY_V0 - v for v in (18.6, 28.5, 38.4)]
-BY_LO, BY_HI = BY_V0 - PCB_W, BY_V0   # board Y extent
+USB_Y = BY_V0 + 8.4
+BTN_Y = [BY_V0 + v for v in (18.6, 28.5, 38.4)]
+BY_LO, BY_HI = BY_V0, BY_V0 + PCB_W   # board Y extent
 
 # Adafruit 4218 panel-mount USB-C socket (round, threaded, plastic nut) in the +X end wall
 SOCK_HOLE_D = 22.0                 # Adafruit: min 21.5, max 27
@@ -107,8 +110,10 @@ TIE_ANCHORS = [(30.0, 0.0), (-30.0, 0.0)]
 # nothing may stick out of the shell's walls into it. Instead, blocks on the cover hang down inside
 # the walls, and M3x10 countersunk screws go in from outside, through the wall, into the blocks.
 BOSS_R = 4.0                       # half-width of a block along its wall
-BOSSES = [(-30, IN_H/2 - BOSS_R), (30, IN_H/2 - BOSS_R), (-30, -IN_H/2 + BOSS_R), (30, -IN_H/2 + BOSS_R),
-          (-IN_L/2 + BOSS_R, 35), (-IN_L/2 + BOSS_R, -35), (IN_L/2 - BOSS_R, 35)]
+# Top/bottom blocks stay on the -X half: the USB-C plug runs ~35 mm from the board toward -X along the
+# bottom wall, and the board + power lugs fill the +X half. Both end walls get two.
+BOSSES = [(-20, IN_H/2 - BOSS_R), (-85, IN_H/2 - BOSS_R), (-20, -IN_H/2 + BOSS_R), (-85, -IN_H/2 + BOSS_R),
+          (-IN_L/2 + BOSS_R, 35), (-IN_L/2 + BOSS_R, -35), (IN_L/2 - BOSS_R, 35), (IN_L/2 - BOSS_R, -35)]
 BOSS_DEPTH = 12.0                  # block height, forward from the cover's inner face
 BLOCK_GAP = COVER_CLR              # block outer face -> wall inner face
 BLOCK_T = 2*BOSS_R - BLOCK_GAP     # block thickness, wall -> inward

@@ -41,9 +41,9 @@ An alternative enclosure in [`case/`](case/), remixed from the Thingiverse case 
 **Extra parts** (besides the MatrixPortal, panel, diffuser and the panel's ribbon and power cables):
 
 - [Adafruit 4218 panel-mount USB-C cable](https://www.adafruit.com/product/4218)
-- [Adafruit 400 extra-long male header](https://www.adafruit.com/product/400). Snap off two 8-pin strips and glue them side by side to make a 2x8 that joins the ribbon to the MatrixPortal's socket.
+- A 16-pin (2x8, 2.54 mm) IDC male-to-female extension ribbon, about 6-8 inches long, instead of the panel's own ribbon. The female end goes on the panel's input header and the MatrixPortal plugs onto the male end, which copies that header pin for pin. (A joiner made from male header strips between a normal ribbon and the board doesn't work: it mirrors the pins, so the panel stays dark.)
 - 5 × M3×40 pan head or socket head screws (through the cover's standoffs into the panel)
-- 7 × M3×10 metric countersunk screws (90° heads, not US 82° flat heads; through the shell's side walls into blocks on the cover)
+- 8 × M3×10 metric countersunk screws (90° heads, not US 82° flat heads; through the shell's side walls into blocks on the cover)
 - 2 × metal M3×6 pan head screws (cover to the MatrixPortal's 5V/GND standoffs; the heads sit below the cover's surface, so no live metal stands proud)
 - 2 small zip ties for the cable slack
 
@@ -52,11 +52,11 @@ An alternative enclosure in [`case/`](case/), remixed from the Thingiverse case 
 1. Lay the shell front face down and drop in the diffuser, then the panel.
 2. Fit the USB-C socket through the end wall and tighten its nut on the inside, in the space behind the panel. Do this after the panel, because the socket's body sticks into the pocket.
 3. On the cover, sit the power-cable lugs on the MatrixPortal's standoffs with their wires pointing off the end of the board, toward the end wall. Press the board into the two clips, then fit the two M3×6 screws from outside, through the lugs into the standoffs.
-4. Connect the ribbon through the header. Plug the USB-C cable into the board and zip-tie the slack to the cover.
-5. Lower the cover on, so its 7 screw blocks slide down inside the shell walls. Fit the 5 long panel screws from the outside of the cover, down the standoffs into the panel. Their heads sit in shallow recesses, so any small screwdriver reaches them.
-6. Fit the 7 countersunk screws from outside, through the holes in the shell's top, bottom and end walls into the blocks.
+4. Plug the extension ribbon's female end into the panel's input header, and plug the MatrixPortal onto its male end, facing the same way as it would sit on the panel's header (shroud notch on the same side). Plug the USB-C cable into the board and zip-tie the slack to the cover.
+5. Lower the cover on, so its 8 screw blocks slide down inside the shell walls. Fit the 5 long panel screws from the outside of the cover, down the standoffs into the panel. Their heads sit in shallow recesses, so any small screwdriver reaches them.
+6. Fit the 8 countersunk screws from outside, through the holes in the shell's top, bottom and end walls into the blocks.
 
-The 7 side screws cut their own threads in the plastic, so stop once they're snug. To fit a different panel, header or printer, change the measurements at the top of `case/build_case.py` and run `python case/build_case.py case` (add `--fdm` for the FDM version). It needs `numpy`, `trimesh` and `manifold3d`.
+The 8 side screws cut their own threads in the plastic, so stop once they're snug. To fit a different panel, header or printer, change the measurements at the top of `case/build_case.py` and run `python case/build_case.py case` (add `--fdm` for the FDM version). It needs `numpy`, `trimesh` and `manifold3d`.
 
 ## Setup
 
