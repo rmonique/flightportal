@@ -7,6 +7,7 @@
 <meta name="description" content="Draw the patch of sky your Flight Portal should watch.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="leaflet/leaflet.css">
+<link rel="stylesheet" href="maplibre/maplibre-gl.css">
 <style>
 :root { --night: #10151f; --panel: #1a2230; --text: #eef; --quiet: #a9b8cc; --amber: #ffb52e; --line: #3a475c }
 * { box-sizing: border-box }
@@ -72,9 +73,11 @@ a { color: var(--amber) }
       <li>Press <b>Save</b>.</li>
     </ol>
   </div>
-  <p class="small"><a id="live" target="_blank" rel="noopener">See planes here now on Flightradar24</a>. Your location stays on your phone, apart from loading the map and searches from OpenStreetMap.</p>
+  <p class="small"><a id="live" target="_blank" rel="noopener">See planes here now on Flightradar24</a>. Your location stays on your phone, apart from loading the map from OpenFreeMap and searches with OpenStreetMap.</p>
 </footer>
 <script src="leaflet/leaflet.js"></script>
+<script src="maplibre/maplibre-gl.js"></script>
+<script src="maplibre/leaflet-maplibre-gl.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -84,11 +87,19 @@ const PATH_MILES = 9;                // how far out to draw the landing paths
 const SMALLEST = 0.5, LARGEST = 60;  // miles across. The display itself takes up to about 200.
 const wide = lat => MILE / Math.cos(lat * Math.PI / 180);  // a mile, in degrees of longitude
 
-const map = L.map("map", { zoomControl: false, worldCopyJump: true, zoomSnap: .25 }).setView([39.5, -98], 4);
+const map = L.map("map", { zoomControl: false, worldCopyJump: true, zoomSnap: .25, maxZoom: 17, minZoom: 2 }).setView([39.5, -98], 4);
 L.control.zoom({ position: "topright" }).addTo(map);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 17, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, runways from <a href="https://ourairports.com/">OurAirports</a>'
-}).addTo(map);
+map.attributionControl.addAttribution('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://ourairports.com/">OurAirports</a>');
+map.attributionControl.setPrefix(false);
+// A quiet background, without the things that could be mistaken for flight paths
+const CLUTTER = /^(railway|highway_path|highway-name|highway-shield|road_shield|aeroway-taxiway|road_pier|boundary_3|airport$)/;
+fetch("https://tiles.openfreemap.org/styles/positron").then(reply => reply.json()).then(style => {
+  style.layers = style.layers.filter(layer => !CLUTTER.test(layer.id));
+  L.maplibreGL({ style, attributionControl: false }).addTo(map);
+  map.attributionControl.addAttribution('<a href="https://openfreemap.org/">OpenFreeMap</a>');
+}).catch(() => {  // an old phone, or that map is down: use the standard one
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 17 }).addTo(map);
+});
 
 // ---- The box ----
 let box = null;  // {top, bottom, left, right} in degrees
@@ -254,7 +265,7 @@ function drawPaths() {
   for (const [airport, , runways] of airports) {
     if (!view.contains([runways[0][0], runways[0][1]])) continue;
     for (const [a, b, c, d] of runways) {
-      L.polygon([wedge(a, b, c, d), wedge(c, d, a, b)].map(w => [w]), { stroke: false, fillColor: "#1c7ed6", fillOpacity: .3, interactive: false }).addTo(paths);
+      L.polygon([wedge(a, b, c, d), wedge(c, d, a, b)].map(w => [w]), { stroke: false, fillColor: "#1c7ed6", fillOpacity: .42, interactive: false }).addTo(paths);
       L.polyline([[a, b], [c, d]], { color: "#0b3d66", weight: 4, interactive: false }).addTo(paths);
     }
     L.circleMarker([runways[0][0], runways[0][1]], { radius: 1, opacity: 0 }).bindTooltip(airport, { permanent: true, direction: "center", offset: [0, 14] }).addTo(paths);
