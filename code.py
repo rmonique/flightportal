@@ -73,6 +73,8 @@ TEMP_UNIT="F" if str(os.getenv("TEMP_UNIT") or "C").strip().upper().startswith("
 # The plane animation flies the way the real plane is going (east = right).
 # Set True if your display faces north, so east is on your left.
 FLIP_PLANE_DIRECTION=setting_bool("FLIP_PLANE_DIRECTION", False)
+# Turn the whole picture upside down, for a panel mounted the other way up (e.g. in a case)
+FLIP_DISPLAY=setting_bool("FLIP_DISPLAY", False)
 # The edge of the display fills up over each minute on the idle clock
 SECONDS_RING=setting_bool("SECONDS_RING", False)
 # Night mode: between these local hours (0-23) don't look up flights. -1 = off.
@@ -166,7 +168,7 @@ except Exception as e:
 
 # The LED matrix display. We only need the display, so use Matrix rather than the full
 # MatrixPortal helper, which also sets up its own network stack and Adafruit IO client (costs RAM).
-display = Matrix(width=64, height=32, bit_depth=2, rotation=0).display
+display = Matrix(width=64, height=32, bit_depth=2, rotation=180 if FLIP_DISPLAY else 0).display
 
 # Some memory shenanigans - the board doesn't do great at assigning big strings dynamically.
 # So we create one static array at startup and reuse it for every flight. The details response is
@@ -232,27 +234,28 @@ planeTg= displayio.TileGrid(planeBmp, pixel_shader=planePalette)
 planeG=displayio.Group(x=display.width+12,y=10)
 planeG.append(planeTg)
 
-# We can fit three rows of text on a panel, so one label for each. We'll change their text as needed
+# We can fit three rows of text on a panel, so one label for each. We'll change their text as needed.
+# Each row sits 1 px lower than the original layout, so a case lip doesn't clip the top row.
 label1 = adafruit_display_text.label.Label(
     FONT,
     color=0x888888,
     text="")
 label1.x = 1
-label1.y = 4
+label1.y = 5
 
 label2 = adafruit_display_text.label.Label(
     FONT,
     color=0x888888,
     text="")
 label2.x = 1
-label2.y = 15
+label2.y = 16
 
 label3 = adafruit_display_text.label.Label(
     FONT,
     color=0x888888,
     text="")
 label3.x = 1
-label3.y = 25
+label3.y = 26
 
 # text strings to go in the labels
 label1_short=''

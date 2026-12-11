@@ -37,6 +37,8 @@ TEMP_UNIT = "C"
 # The plane animation flies the way the real plane is going, east to the right as on a map.
 # Set "True" if your display faces north, so east is on your left.
 FLIP_PLANE_DIRECTION = "False"
+# Set "True" if everything shows upside down (the panel is mounted the other way up)
+FLIP_DISPLAY = "False"
 # Night mode: between these hours (0-23, local time) don't look up flights. Remove or set to -1 to disable.
 NIGHT_START = 23
 NIGHT_END = 6
