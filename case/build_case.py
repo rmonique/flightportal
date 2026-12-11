@@ -1,15 +1,22 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["numpy", "trimesh", "scipy", "manifold3d>=3.5,<4"]
+# ///
 """Flight Portal case v4: one-piece front shell + back cover, for MJF PA12 or FDM (PETG).
 
 Remix of "Case for P4 64x32 LED RGB Matrix with Adafruit Matrixportal (Improved)"
 by tip2tail (Thingiverse 5793070), CC-BY.
 
-Frame: X = length (right when viewed from the front), Y = up, Z = depth (0 = front face,
+Frame: X = length (right when viewed from the back), Y = up, Z = depth (0 = front face,
 increasing toward the back). Units mm.
-Usage: python build_case.py OUT_DIR [panel_thickness] [--fdm]
+Usage: uv run case/build_case.py OUT_DIR [panel_thickness] [--fdm]
   --fdm  print-friendly variant: shell printed front-face down, cover printed outside-face down,
          no unsupported overhangs, stronger snap hooks, FDM hole/clearance allowances.
+Run render_previews.py afterwards to update previews/.
 """
-import sys, math
+import math
+import sys
+
 import numpy as np
 from manifold3d import Manifold, CrossSection, JoinType, OpType, set_circular_segments
 
@@ -28,15 +35,10 @@ LIP_T     = 1.6                          # front face thickness
 LIP_OVER  = 0.5                          # window inset beyond panel edge, per side
 BEVEL     = 1.0                          # 45deg chamfer on window front edge
 PRESS     = 0.2                          # panel/diffuser clamp interference
-# Ribbon connection under the MatrixPortal: board 2x10 socket -> male-male header -> ribbon IDC plug.
-# Adafruit #400 "extra-long" break-away header. Pin lengths are not published: MEASURE and update.
-HDR_PIN_LONG, HDR_PIN_SHORT, HDR_BODY = 12.0, 3.5, 2.5   # 18 mm overall (measured); split assumed lopsided = worst case
-BSOCK_H, BSOCK_DEPTH = 8.5, 6.0          # MatrixPortal 2x10 socket: height, usable pin depth
-IDC_H, IDC_DEPTH = 9.0, 6.0              # ribbon IDC plug: height incl. ribbon, usable pin depth
-RIBBON_BEND = 4.0                        # room for the ribbon to fold over toward the panel
-# worst case: the longer pin side goes into either connector and bottoms out
-HDR_EXPOSED = HDR_BODY + max(0.0, HDR_PIN_LONG - min(BSOCK_DEPTH, IDC_DEPTH)) + max(0.0, HDR_PIN_SHORT - max(BSOCK_DEPTH, IDC_DEPTH))
-STACK_GAP = BSOCK_H + HDR_EXPOSED + IDC_H + RIBBON_BEND   # panel back -> MatrixPortal underside
+# Room between the panel and the MatrixPortal for the ribbon connection: the board's HUB75 socket (8.5 mm tall)
+# plugs onto the male end of an IDC extension ribbon, which then folds over toward the panel. That takes about
+# 22 mm (estimated). The rest is slack from an earlier idea, a pin-header joiner, which can't work: it mirrors the pins.
+STACK_GAP = 30.0                         # panel back -> MatrixPortal underside
 COMP_H    = 4.0                          # tallest part on MatrixPortal top side
 TOP_CLR   = 2.5                          # also clears the extension's plug overmold
 COVER_T   = 2.5
@@ -70,7 +72,7 @@ PANEL_SCREW_ENGAGE = 5.0          # how far the screw goes into the panel past i
 
 # ---------------- derived ----------------
 IN_L, IN_H = DIFF_L + 2*DIFF_CLR, DIFF_H + 2*DIFF_CLR        # inner pocket 259.5 x 129.9
-OUT_L, OUT_H = IN_L + 2*WALL, IN_H + 2*WALL                  # 265.5 x 135.9
+OUT_L, OUT_H = IN_L + 2*WALL, IN_H + 2*WALL                  # 267.5 x 137.9
 Z_DIFF = LIP_T                     # diffuser front
 Z_PANEL = Z_DIFF + DIFF_T          # panel LED face
 Z_PB = Z_PANEL + PANEL_T           # panel back
@@ -80,7 +82,7 @@ Z_CI = Z_BTOP + max(COMP_H + TOP_CLR, BSTANDOFF_H + LUG_T + POST_H_MIN)   # cove
 Z_END = Z_CI + COVER_T             # back face
 SOCK_Z_C = (Z_PB + Z_CI) / 2       # socket axis height
 
-# MatrixPortal placement: HUB75 edge 1 mm from the +X end wall, USB/button edge facing inward
+# MatrixPortal placement: HUB75/power edge toward the +X end wall, USB/button edge facing inward
 # (the extension cable's plug needs ~35 mm in front of the board's USB-C port).
 BX_USB = IN_L/2 - BOARD_INSET - PCB_L   # X of USB/button edge
 # The board's top (component) side faces the cover. Seen from the back, its fab-print +u runs along +X
@@ -93,15 +95,13 @@ def bxy(u, v):                     # fab-print coords (u from USB edge, v from b
 POSTS = [bxy(PCB_L - POST_FROM_HUB_EDGE, PCB_W/2 - POST_SPACING/2),
          bxy(PCB_L - POST_FROM_HUB_EDGE, PCB_W/2 + POST_SPACING/2)]
 USB_Y = BY_V0 + 8.4
-BTN_Y = [BY_V0 + v for v in (18.6, 28.5, 38.4)]
 BY_LO, BY_HI = BY_V0, BY_V0 + PCB_W   # board Y extent
 
-# Adafruit 4218 panel-mount USB-C socket (round, threaded, plastic nut) in the +X end wall
+# Adafruit 4218 panel-mount USB-C socket (round, threaded) in the +X end wall. Inside, its plastic nut is
+# 27.5 mm across and 4.3 thick, and its body 20 mm across and 27 long.
 SOCK_HOLE_D = 22.0                 # Adafruit: min 21.5, max 27
 SOCK_Y = 0.0
-SOCK_NUT_D, SOCK_NUT_T = 27.5, 4.3
 SOCK_FLANGE_D = 29.5
-SOCK_BODY_D, SOCK_BODY_L = 20.0, 27.0
 
 # zip-tie anchors on the cover for the extension cable's slack
 TIE_ANCHORS = [(30.0, 0.0), (-30.0, 0.0)]
@@ -299,7 +299,6 @@ if __name__ == "__main__":
     t2 = save(cv, f"{OUT}/FlightPortal_v4_back_cover{sfx}.stl")
     print("variant:", "FDM" if FDM else "MJF")
     print(f"panel T={PANEL_T}  outer {OUT_L:.1f} x {OUT_H:.1f} x {Z_END:.1f} mm")
-    print(f"ribbon stack: socket {BSOCK_H} + header {HDR_EXPOSED:.1f} + IDC {IDC_H} + bend {RIBBON_BEND} = {STACK_GAP:.1f} mm")
     print(f"panel screws: M3x{PANEL_SCREW_L:g}, head recess {Z_END - (Z_PB - PANEL_SCREW_ENGAGE + PANEL_SCREW_L):.1f} mm deep, "
           f"{PANEL_SCREW_ENGAGE:g} mm into the panel")
     print(f"side-screw countersinks: {2*CSK_R:.1f} mm across, {CSK_R - 1.6:.2f} mm deep, "
