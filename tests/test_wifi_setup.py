@@ -1,4 +1,4 @@
-"""Tests for wifi_setup.py and wifi_store.py, run on a computer: python3 tools/test_wifi_setup.py
+"""Tests for wifi_setup.py and wifi_store.py, run on a computer: python3 tests/test_wifi_setup.py
 
 Uses a fake ESP32 radio, so the whole page (form, save, phone internet checks, name server) is exercised.
 """
@@ -8,7 +8,7 @@ import struct
 import sys
 from urllib.parse import quote_plus, urlencode
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "circuitpy"))
 import place as places  # noqa: E402
 import wifi_setup as ws  # noqa: E402
 import wifi_store as store  # noqa: E402
@@ -118,14 +118,14 @@ def test_form():
     for bad in ({}, {"n": "A", "p": "short"}, {"n": "A", "p": "x" * 64}, {"t": "x" * 33}):
         assert ws.check_wifi(bad)[1], bad
     assert ws.check_place({"w": " "}, None, True)[1] and ws.check_place({"w": " "}, None, False) == (None, None)
-    new, problem = ws.check_place({"w": " 02127 ", "m": "8", "d": "south"}, None, True)
-    assert (new.query, new.miles, new.looking, new.found, problem) == ("02127", 8, "south", False, None)
+    new, problem = ws.check_place({"w": " 98109 ", "m": "8", "d": "south"}, None, True)
+    assert (new.query, new.miles, new.looking, new.found, problem) == ("98109", 8, "south", False, None)
     new = ws.check_place({"w": "x", "m": "99", "d": "up"}, None, True)[0]
     assert (new.miles, new.looking) == (4, "any")
-    now = places.Place("02127", 4, "any", 42.3, -71.0, -18000, "Boston, MA")
-    assert ws.check_place({"w": "02127", "m": "4", "d": "any"}, now, False) == (None, None)
-    new = ws.check_place({"w": "02127", "m": "2", "d": "any"}, now, False)[0]
-    assert new.found and new.miles == 2 and new.name == "Boston, MA"  # no second lookup
+    now = places.Place("98109", 4, "any", 42.3, -71.0, -18000, "Seattle, WA")
+    assert ws.check_place({"w": "98109", "m": "4", "d": "any"}, now, False) == (None, None)
+    new = ws.check_place({"w": "98109", "m": "2", "d": "any"}, now, False)[0]
+    assert new.found and new.miles == 2 and new.name == "Seattle, WA"  # no second lookup
     assert not ws.check_place({"w": "02128", "m": "4", "d": "any"}, now, False)[0].found
 
 

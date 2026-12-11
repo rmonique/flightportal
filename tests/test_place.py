@@ -1,4 +1,4 @@
-"""Tests for place.py, run on a computer: python3 tools/test_place.py
+"""Tests for place.py, run on a computer: python3 tests/test_place.py
 Add --live to also try the real lookup services."""
 import json
 import os
@@ -7,16 +7,16 @@ import sys
 import urllib.error
 import urllib.request
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "circuitpy"))
 import place as pl  # noqa: E402
 import wifi_store  # noqa: E402
 
 # Coordinates as people paste them
-for text, want in (("42.3347, -71.0375", (42.3347, -71.0375)), ("(42.3347,-71.0375)", (42.3347, -71.0375)),
-                   ("42.3347° N, 71.0375° W", (42.3347, -71.0375)), ("33.9 S, 151.2 E", (-33.9, 151.2)),
-                   ("42°20'05.0\"N 71°02'15.0\"W", (42.33472, -71.0375)), ("33° 54′ 0″ S, 151° 12′ 0″ E", (-33.9, 151.2)),
+for text, want in (("47.6205, -122.3493", (47.6205, -122.3493)), ("(47.6205,-122.3493)", (47.6205, -122.3493)),
+                   ("47.6205° N, 122.3493° W", (47.6205, -122.3493)), ("33.9 S, 151.2 E", (-33.9, 151.2)),
+                   ("47°37'13.8\"N 122°20'57.5\"W", (47.62052, -122.3493)), ("33° 54′ 0″ S, 151° 12′ 0″ E", (-33.9, 151.2)),
                    ("71 W, 42 N", None), ("42 N", None), ("12 34 56, 1", None), ("5 E St, 2", None), ("-0.5, 0.25", (-0.5, 0.25)),
-                   ("Quincy, MA", None), ("02127", None), ("95, 10", None), ("1,2,3", None), ("", None), (",", None)):
+                   ("Quincy, MA", None), ("98109", None), ("95, 10", None), ("1,2,3", None), ("", None), (",", None)):
     got = pl.parse_coordinates(text)
     assert (got is None) == (want is None) and (not want or max(abs(a - b) for a, b in zip(got, want)) < 1e-4), (text, got)
 
@@ -39,10 +39,10 @@ for _ in range(3000):
         got = pl.decode_plus_code(code[drop:], (lat + rng.uniform(-reach, reach), lon + rng.uniform(-reach, reach)))
         assert abs(got[0] - lat) < 1e-4 and abs(got[1] - lon) < 1e-4, (code, drop, got)
 assert pl.split_plus_code(" 9g8f+6x Zurich, Switzerland") == ("9G8F+6X", "Zurich, Switzerland")
-for bad in ("9G8F+6X", "Quincy, MA", "02127", "A+B", "9G8F+A1 Zurich", "C++ Town"):
+for bad in ("9G8F+6X", "Quincy, MA", "98109", "A+B", "9G8F+A1 Zurich", "C++ Town"):
     assert pl.split_plus_code(bad) is None, bad
-assert pl.zip_in_address("1 Main St, Boston, MA 02127, USA") == "02127" == pl.zip_in_address("Boston MA 02127-1234")
-for other in ("10115 Berlin", "12345 Main Street, Boston", "Quincy, MA", "02127"):
+assert pl.zip_in_address("400 Broad St, Seattle, WA 98109, USA") == "98109" == pl.zip_in_address("Seattle WA 98109-1234")
+for other in ("10115 Berlin", "12345 Main Street, Boston", "Quincy, MA", "98109"):
     assert pl.zip_in_address(other) is None, other
 
 # Boxes
@@ -62,9 +62,9 @@ wifi_store.save("n" * 32, "p" * 63, nvm)
 pl.save(pl.Place("Quincy, MA", 2, "north"), nvm)
 p = pl.load(nvm)
 assert (p.query, p.miles, p.looking, p.found) == ("Quincy, MA", 2, "north", False)
-pl.save(pl.Place("é" * 100, 15, "any", 42.3347, -71.0375, -18000, "✈" * 100), nvm)
+pl.save(pl.Place("é" * 100, 15, "any", 47.6205, -122.3493, -18000, "✈" * 100), nvm)
 p = pl.load(nvm)
-assert p.found and (p.lat, p.lon, p.offset) == (42.3347, -71.0375, -18000) and p.query == "é" * 40
+assert p.found and (p.lat, p.lon, p.offset) == (47.6205, -122.3493, -18000) and p.query == "é" * 40
 assert wifi_store.load(nvm) == ("n" * 32, "p" * 63)
 wifi_store.forget_everything(nvm)
 assert pl.load(nvm) is None and wifi_store.load(nvm) is None and b"pp" not in nvm
@@ -79,11 +79,11 @@ def fake(replies):
                 return reply
         raise AssertionError(url)
     return get_json
-ZIP = {"places": [{"place name": "Boston", "longitude": "-71.0375", "latitude": "42.3347", "state abbreviation": "MA"}]}
+ZIP = {"places": [{"place name": "Seattle", "longitude": "-122.3493", "latitude": "47.6205", "state abbreviation": "WA"}]}
 TOWN = {"results": [{"name": "Quincy", "admin1": "Massachusetts", "latitude": 42.25, "longitude": -71.0}]}
-p = pl.Place("02127")
-assert pl.look_up(p, fake([("zippopotam.us/us/02127", ZIP), ("forecast", ZONE)]))
-assert (p.lat, p.lon, p.offset, p.name) == (42.3347, -71.0375, -18000, "Boston, MA")
+p = pl.Place("98109")
+assert pl.look_up(p, fake([("zippopotam.us/us/98109", ZIP), ("forecast", ZONE)]))
+assert (p.lat, p.lon, p.offset, p.name) == (47.6205, -122.3493, -18000, "Seattle, WA")
 p = pl.Place("Quincy, MA")
 assert pl.look_up(p, fake([("name=Quincy%2C%20MA", TOWN), ("forecast", ZONE)])) and p.name == "Quincy, Massachusetts"
 p = pl.Place("10115")  # a ZIP-like code the ZIP service doesn't know
@@ -107,7 +107,7 @@ if "--live" in sys.argv:
             if e.code == 404:
                 return None
             raise
-    for query in ("02127", "Quincy, MA", "90210", "São Paulo", "London, UK", "Dublin, Ireland", "42.3347, -71.0375", "CWC8+R9 Mountain View, California", "1 Main St, Boston, MA 02127, USA", "zzzzqq"):
+    for query in ("98109", "Quincy, MA", "90210", "São Paulo", "London, UK", "Dublin, Ireland", "47.6205, -122.3493", "CWC8+R9 Mountain View, California", "400 Broad St, Seattle, WA 98109, USA", "zzzzqq"):
         p = pl.Place(query)
         print(query, "->", (p.name, p.lat, p.lon, p.offset / 3600, pl.make_box(p.lat, p.lon, 4)) if pl.look_up(p, get_json) else "not found")
 print("ALL TESTS PASSED")

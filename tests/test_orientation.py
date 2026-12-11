@@ -1,9 +1,9 @@
-"""Tests for orientation.py with a fake motion sensor, run on a computer: python3 tools/test_orientation.py"""
+"""Tests for orientation.py with a fake motion sensor, run on a computer: python3 tests/test_orientation.py"""
 import os
 import struct
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "circuitpy"))
 import orientation  # noqa: E402
 
 orientation.CHECK_EVERY = 0

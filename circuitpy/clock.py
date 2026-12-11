@@ -1,7 +1,7 @@
 # Date/time helpers for the idle clock and night mode.
 #
 # Pure integer maths (no time.mktime/localtime) so it behaves the same on
-# CircuitPython and on a computer, where it's tested by tools/test_clock.py.
+# CircuitPython and on a computer, where it's tested by tests/test_clock.py.
 
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

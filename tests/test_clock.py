@@ -1,11 +1,11 @@
-"""Tests for clock.py against Python's timezone database: python3 tools/test_clock.py"""
+"""Tests for clock.py against Python's timezone database: python3 tests/test_clock.py"""
 import os
 import random
 import sys
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "circuitpy"))
 import clock  # noqa: E402
 
 CASES = [  # (zone, standard UTC offset hours, rule)

@@ -6,7 +6,7 @@ network's name and password, and where the display is. They're saved with wifi_s
 board restarts.
 
 This runs instead of the flight display, not alongside it, as there isn't enough memory for both.
-Only run() needs the board; the rest is tested on a computer by tools/test_wifi_setup.py.
+Only run() needs the board; the rest is tested on a computer by tests/test_wifi_setup.py.
 """
 import gc
 import time
@@ -44,7 +44,7 @@ FORM_WIFI = """<option value="">Other (type the name)</option></select>
 <label><input class="s" type="checkbox" onclick="p.type=this.checked?'text':'password'">Show password</label></div>
 <p class="n">Only 2.4 GHz networks work. If yours isn't listed, move the display closer to the router and restart it.</p>
 <h2>2. Where you are</h2><label for="w">ZIP code or town</label>
-<input id="w" name="w" maxlength="80" autocorrect="off" spellcheck="false" placeholder="02127 or Quincy, MA" value=\""""
+<input id="w" name="w" maxlength="80" autocorrect="off" spellcheck="false" placeholder="98109 or Seattle, WA" value=\""""
 FORM_MILES = """"><p class="n">The clock's time zone is set from this too. Outside the US, use your town and country.</p>
 <label for="m">How far away to look for planes</label><select id="m" name="m">"""
 FORM_LOOKING = """</select><label for="d">Which way does your window face?</label><select id="d" name="d">"""
@@ -52,7 +52,7 @@ FORM_END = """</select><button>Save</button></form>
 <details><summary>Use your exact spot instead of a ZIP code</summary><ol>
 <li>Do this before joining """ + AP_NAME + """, as maps need the internet.</li>
 <li>In Google Maps, touch and hold your home until a red pin drops.</li>
-<li>Copy the numbers it shows, like <b>42.3347, -71.0375</b>, or the code, like <b>8XM7+VX Boston, Massachusetts</b>. Copy the town after the code too.</li>
+<li>Copy the numbers it shows, like <b>47.6205, -122.3493</b>, or the code, like <b>JMC2+67 Seattle, Washington</b>. Copy the town after the code too.</li>
 <li>Join """ + AP_NAME + """ again and paste them in the ZIP code box.</li></ol></details>
 <details><summary>Getting the wrong planes?</summary><ul>
 <li>It shows planes you can't see: look less far away, or choose the way your window faces.</li>

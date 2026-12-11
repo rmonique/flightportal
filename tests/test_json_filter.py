@@ -1,4 +1,4 @@
-"""Tests for json_filter.py, run on a computer: python3 tools/test_json_filter.py
+"""Tests for json_filter.py, run on a computer: python3 tests/test_json_filter.py
 
 Compares the streaming filter against a simple reference implementation, on a
 realistic FR24-style response and on lots of random JSON, fed in random-sized
@@ -9,7 +9,7 @@ import os
 import random
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "circuitpy"))
 from json_filter import JsonFilter  # noqa: E402
 
 WANTED = (

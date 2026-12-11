@@ -1,9 +1,12 @@
+# /// script
+# dependencies = ["pyserial"]
+# ///
 """Log the MatrixPortal's serial output to daily files, with timestamps.
 
 Survives board reboots and unplugging. Also writes a warning line if the
 board goes quiet for too long, since a hang prints nothing on its own.
 
-Usage: uv run --with pyserial python tools/serial_logger.py <log_dir>
+Usage: uv run tools/serial_logger.py [log_dir]
 """
 import glob
 import os

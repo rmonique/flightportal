@@ -1,4 +1,4 @@
-# Colour themes, decorations and the auto-theme calendar for code.py.
+# Colour themes, decorations and the auto-theme calendar, used by screen.py and idle.py.
 #
 # The matrix only has 4 brightness levels per colour channel (0x00, 0x44, 0x88, 0xCC/0xFF),
 # so 0x44 is the dimmest that still lights.
@@ -8,7 +8,7 @@
 #   clock/date/count/temp: idle clock (count = planes today, temp = outside temperature)
 #   night: the dim night clock
 #   ring: head of the seconds ring    ring_fill: the filled part
-#   ring_fill_2: if set, the fill alternates with this colour in stripes of ring_stripe pixels
+#   ring_fill_2: if set, the fill alternates with this colour in stripes
 #   accent: decorations drawn behind the flight text, a tuple of names in ACCENTS that
 #           take turns with each new flight (empty for none)
 #   particles: things drifting down behind the idle clock (snow, confetti), or None.
@@ -19,14 +19,14 @@ THEMES = {
         "row1": 0x888888, "row2": 0xAA5500, "row3": 0x006600, "plane": 0x880000,
         # idle clock: white and grey, with amber temperature and red plane count as the only colours
         "clock": 0xCCCCCC, "date": 0x888888, "count": 0xCC0000, "temp": 0xCC8800, "night": 0x440000,
-        "ring": 0xFFFFFF, "ring_fill": 0x444444, "ring_fill_2": None, "ring_stripe": 4,
+        "ring": 0xFFFFFF, "ring_fill": 0x444444, "ring_fill_2": None,
         "accent": (),
         "particles": None,
     },
     "thanksgiving": {
         "row1": 0xCC4400, "row2": 0xCC8800, "row3": 0x884400, "plane": 0x884400,
         "clock": 0xCC8844, "date": 0xCC4400, "count": 0x880000, "temp": 0xCC8800, "night": 0x440000,
-        "ring": 0xFFCC00, "ring_fill": 0xCC4400, "ring_fill_2": 0x884400, "ring_stripe": 4,
+        "ring": 0xFFCC00, "ring_fill": 0xCC4400, "ring_fill_2": 0x884400,
         "accent": ("turkey", "maple_leaves"),
         "particles": {"colours": (0xCC4400, 0x880000, 0xCC8800), "count": 8},  # falling leaves
     },
@@ -34,35 +34,35 @@ THEMES = {
         "row1": 0xCC0000, "row2": 0x00AA00, "row3": 0xCC8800, "plane": 0xCC0000,
         "clock": 0x888888, "date": 0x00AA00, "count": 0xCC0000, "temp": 0xCC8800, "night": 0x440000,
         # candy cane: red and white stripes
-        "ring": 0xFFFFFF, "ring_fill": 0xCC0000, "ring_fill_2": 0x888888, "ring_stripe": 4,
+        "ring": 0xFFFFFF, "ring_fill": 0xCC0000, "ring_fill_2": 0x888888,
         "accent": ("holly", "santa", "candy_canes"),
         "particles": {"colours": (0x888888,), "count": 10},  # snow
     },
     "halloween": {
         "row1": 0xCC4400, "row2": 0x880088, "row3": 0x44CC00, "plane": 0x880088,
         "clock": 0xCC4400, "date": 0x880088, "count": 0x44CC00, "temp": 0xCC4400, "night": 0x440000,
-        "ring": 0xFF8800, "ring_fill": 0xCC4400, "ring_fill_2": 0x880088, "ring_stripe": 4,
+        "ring": 0xFF8800, "ring_fill": 0xCC4400, "ring_fill_2": 0x880088,
         "accent": ("pumpkin_bat", "ghost"),
         "particles": {"colours": (0xCC4400, 0x880088), "count": 6},  # autumn leaves
     },
     "july4": {
         "row1": 0xCC0000, "row2": 0x888888, "row3": 0x0044CC, "plane": 0x0044CC,
         "clock": 0x888888, "date": 0xCC0000, "count": 0x0044CC, "temp": 0x888888, "night": 0x440000,
-        "ring": 0x0044FF, "ring_fill": 0xCC0000, "ring_fill_2": 0x888888, "ring_stripe": 4,
+        "ring": 0x0044FF, "ring_fill": 0xCC0000, "ring_fill_2": 0x888888,
         "accent": ("flag_firework",),
         "particles": {"colours": (0xCC0000, 0x888888, 0x0044CC), "count": 10},
     },
     "newyear": {
         "row1": 0xCC8800, "row2": 0x888888, "row3": 0xCCCCCC, "plane": 0xCC8800,
         "clock": 0xCCCCCC, "date": 0xCC8800, "count": 0x888888, "temp": 0x0088CC, "night": 0x440000,
-        "ring": 0xFFFFFF, "ring_fill": 0xCC8800, "ring_fill_2": 0x888888, "ring_stripe": 4,
+        "ring": 0xFFFFFF, "ring_fill": 0xCC8800, "ring_fill_2": 0x888888,
         "accent": ("fireworks_champagne",),
         "particles": {"colours": (0xCC8800, 0x888888, 0xCC0088), "count": 10},  # confetti
     },
     "valentines": {
         "row1": 0xFF4488, "row2": 0xCC0000, "row3": 0xCC88CC, "plane": 0xCC0000,
         "clock": 0x888888, "date": 0xFF4488, "count": 0xCC0000, "temp": 0xCC88CC, "night": 0x440000,
-        "ring": 0xFFFFFF, "ring_fill": 0xCC0000, "ring_fill_2": 0xFF4488, "ring_stripe": 4,
+        "ring": 0xFFFFFF, "ring_fill": 0xCC0000, "ring_fill_2": 0xFF4488,
         "accent": ("hearts",),
         "particles": {"colours": (0xCC0000, 0xFF4488), "count": 8},
     },

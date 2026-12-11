@@ -71,8 +71,8 @@ def clear(nvm=None):
 
 
 def parse_coordinates(text):
-    """(lat, lon) from any way a maps app writes them, else None: "42.3347, -71.0375",
-    "42.3347\u00b0 N, 71.0375\u00b0 W" or 42\u00b020'05.0"N 71\u00b002'15.0"W."""
+    """(lat, lon) from any way a maps app writes them, else None: "47.6205, -122.3493",
+    "47.6205\u00b0 N, 122.3493\u00b0 W" or 47\u00b037'13.8"N 122\u00b020'57.5"W."""
     text = text.upper()
     for mark in "()\u00b0'\"\u2032\u2033\u2019\u201d":
         text = text.replace(mark, " ")
@@ -148,7 +148,7 @@ def decode_plus_code(code, near=None):
 
 
 def zip_in_address(text):
-    """The ZIP code from a US address such as "1 Main St, Boston, MA 02127, USA", else None."""
+    """The ZIP code from a US address such as "400 Broad St, Seattle, WA 98109, USA", else None."""
     words = text.replace(",", " ").split()
     for state, code in zip(words, words[1:]):
         code = code.split("-")[0]
