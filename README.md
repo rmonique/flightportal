@@ -86,7 +86,7 @@ A board with no WiFi set starts its own network, and the panel shows what to do:
 4. Type your ZIP code, or your town with its state or country. Choose how far away to look for planes and which way your window faces.
 5. Press Save. The board joins the WiFi, shows the place it found, and starts. The clock's time zone comes from the place too.
 
-To choose exactly which patch of sky to watch, open **[rmonique.github.io/flightportal](https://rmonique.github.io/flightportal/)** on the phone **before** joining FlightWiFi. It finds where you are and shows a box to drag over the map, with the paths planes take to land nearby. Tap Copy, then paste it instead of the ZIP code. Coordinates or a Plus Code from Google Maps work there too.
+To choose exactly which patch of sky to watch, open **[flight-portal.github.io](https://flight-portal.github.io/)** on the phone **before** joining FlightWiFi. It finds where you are and shows a box to drag over the map, with the paths planes take to land nearby. Tap Copy, then paste it instead of the ZIP code. Coordinates or a Plus Code from Google Maps work there too.
 
 **To change anything later, shake the display** for about 3 seconds, until it says "WiFi setup". Then join FlightWiFi again.
 
@@ -142,7 +142,7 @@ These are in `settings.toml` on the board, which explains each one. All are opti
 
 Memory is the main limit. The board has 192 KB, and needs some free in one piece for each request, so watch the `mem_free` it prints after adding something.
 
-`docs/` is the map page, which GitHub Pages serves from `main`. `python3 tools/build_runways.py` updates its runways from [OurAirports](https://ourairports.com/data/). A fork with its own copy of the page should change `MAP_PAGE` in `wifi_setup.py`.
+The map page is in [its own repository](https://github.com/flight-portal/flight-portal.github.io). `MAP_PAGE` in `wifi_setup.py` is its address.
 
 The tests run on a computer, without the board:
 

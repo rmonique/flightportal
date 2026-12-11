@@ -1,7 +1,7 @@
 """Where to look for flights, set from the phone setup page (see wifi_setup.py).
 
 The page takes a ZIP code, a town, an exact spot (coordinates or a Google Maps Plus Code), or a box drawn
-on the map at https://rmonique.github.io/flightportal (docs/ in the repository). Once the board is online, look_up() turns that
+on the map at https://flight-portal.github.io. Once the board is online, look_up() turns that
 into coordinates and a time zone, and make_box() into the box to search. Kept in the board's non-volatile
 memory from byte 192 (wifi_store.py uses 64-164, the plane counter 0-5): 3 bytes magic, 1 byte length, text.
 """

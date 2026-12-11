@@ -23,7 +23,7 @@ MAX_CLIENTS = 5      # Phones open several connections at once, some of which th
 CLIENT_TIMEOUT = 5
 NO_CLIENT = 255
 KEEP = "*keep"
-MAP_PAGE = "rmonique.github.io/flightportal"  # docs/ in the repository
+MAP_PAGE = "flight-portal.github.io"
 DEFAULT_ADDRESS = b"\xc0\xa8\x04\x01"  # 192.168.4.1, what the ESP32 uses on its own network
 
 PAGE_TOP = """<!DOCTYPE html><html><head><meta charset="utf-8">
