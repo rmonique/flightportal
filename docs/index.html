@@ -21,6 +21,8 @@ input { flex: 1; min-width: 0; background: #fff; color: #111 }
 button { background: var(--panel); color: var(--text); cursor: pointer; white-space: nowrap }
 button.main { background: var(--amber); border-color: var(--amber); color: #111; font-weight: 600; width: 100% }
 :focus-visible { outline: 3px solid #6cb6ff; outline-offset: 2px }
+#blocked { background: #43230f; border: 1px solid #9a5a1c; border-radius: 8px; padding: 10px 12px; margin-top: 10px; font-size: 15px }
+#blocked ol { margin: 6px 0 0; padding-left: 22px }
 #map { flex: 1; min-height: 200px; background: #cdd5d9 }
 #here { width: 100%; margin-bottom: 8px }
 #said { margin: 0 0 10px; min-height: 42px; font-size: 15px }
@@ -55,6 +57,7 @@ a { color: var(--amber) }
     <input id="place" aria-label="Address, town or ZIP code" placeholder="or type an address or ZIP code" autocomplete="off">
     <button>Find</button>
   </form>
+  <div id="blocked" hidden></div>
 </header>
 <div id="map" role="application" aria-label="Map with a box to move and resize"></div>
 <footer>
@@ -139,6 +142,7 @@ function draw(dragging) {
 function placeBox(lat, lon) {
   const y = START_MILES * MILE, x = START_MILES * wide(lat);
   box = { top: lat + y, bottom: lat - y, left: lon - x, right: lon + x };
+  map.invalidateSize({ animate: false });  // the help above may just have gone
   for (const layer of [shape, mover, ...corners.map(c => c.marker)]) layer.addTo(map);
   draw();
   $("copy").disabled = false;
@@ -150,23 +154,51 @@ new ResizeObserver(() => map.invalidateSize({ animate: false })).observe($("map"
 // ---- Home ----
 const home = L.circleMarker([0, 0], { radius: 7, color: "#fff", weight: 3, fillColor: "#1971c2", fillOpacity: 1 }).bindTooltip("Home");
 function goHome(lat, lon) {
+  $("blocked").hidden = true;
   home.setLatLng([lat, lon]).addTo(map);
   placeBox(lat, lon);
 }
 
-$("here").onclick = () => {
+// Once a phone has said no, it won't ask again, so say where to turn it back on
+const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+const inSafari = apple && !/CriOS|FxiOS|EdgiOS|GSA/.test(navigator.userAgent);
+const unblock = apple ? [
+  "Open the phone's <b>Settings</b>, then <b>Privacy &amp; Security</b>, then <b>Location Services</b>. Make sure it's on.",
+  `Further down that list, tap <b>${inSafari ? "Safari Websites" : "your browser"}</b> and choose <b>While Using the App</b>.`,
+  "Come back here, reload the page, and tap <b>Use my location</b>. If it asks, tap <b>Allow</b>."
+] : /Android/.test(navigator.userAgent) ? [
+  "Swipe down from the top of the screen and make sure <b>Location</b> is on.",
+  "Tap the icon to the left of this page's address, then <b>Permissions</b>, and allow <b>Location</b>.",
+  "Reload the page and tap <b>Use my location</b>."
+] : [
+  "Click the icon to the left of this page's address and allow <b>Location</b>.",
+  "Check that the computer's own privacy settings let this browser use location.",
+  "Reload the page and click <b>Use my location</b>."
+];
+$("blocked").innerHTML = "<b>Typing your address works just as well.</b> To use your location instead:<ol>" + unblock.map(step => `<li>${step}</li>`).join("") + "</ol>";
+
+let search = 0;  // so a slow answer to an earlier question doesn't move a box placed since
+function locate() {
   if (!navigator.geolocation) return say("This browser can't share its location. Type an address instead.", true);
+  const mine = ++search;
   say("Finding you…");
+  $("blocked").hidden = true;
   navigator.geolocation.getCurrentPosition(
-    ({ coords }) => goHome(coords.latitude, coords.longitude),
-    error => say(error.code === 1 ? "Location is turned off for this page. Type an address or ZIP code instead." : "Couldn't find you. Type an address or ZIP code instead.", true),
+    ({ coords }) => { if (mine === search) goHome(coords.latitude, coords.longitude); },
+    error => {
+      if (mine !== search) return;
+      $("blocked").hidden = error.code !== 1;
+      say(error.code === 1 ? "Your browser isn't allowed to share your location." : "Couldn't find you. Type an address or ZIP code instead.", true);
+    },
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
-};
+}
+$("here").onclick = locate;
 
 $("find").onsubmit = async event => {
   event.preventDefault();
   const query = $("place").value.trim();
   if (!query) return $("place").focus();
+  search++;
   say("Searching…");
   try {
     // A bare 5-digit number is taken as a US ZIP code
@@ -183,7 +215,7 @@ $("find").onsubmit = async event => {
 };
 
 // Anyone who'd rather not search can tap the map
-map.on("click", event => { if (!box) goHome(event.latlng.lat, event.latlng.wrap().lng); });
+map.on("click", event => { if (box) return; search++; goHome(event.latlng.lat, event.latlng.wrap().lng); });
 
 // ---- Copy ----
 $("copy").disabled = true;
@@ -232,6 +264,10 @@ function drawPaths() {
 map.on("moveend", drawPaths);
 fetch("runways.json").then(reply => reply.json()).then(list => { airports = list; drawPaths(); }).catch(() => {});
 say("Start with your location, an address, or a tap on the map.");
+// Ask for the location straight away, unless it's been refused before, when there'd be no question to answer
+navigator.permissions?.query({ name: "geolocation" }).then(({ state }) => {
+  if (state !== "denied" && !box) locate();
+}).catch(() => {});
 </script>
 </body>
 </html>
