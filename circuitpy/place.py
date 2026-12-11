@@ -1,6 +1,7 @@
 """Where to look for flights, set from the phone setup page (see wifi_setup.py).
 
-The page takes a ZIP code, a town, or an exact spot: coordinates or a Google Maps Plus Code. Once the board is online, look_up() turns that
+The page takes a ZIP code, a town, an exact spot (coordinates or a Google Maps Plus Code), or a box drawn
+on the map at https://rmonique.github.io/flightportal (docs/ in the repository). Once the board is online, look_up() turns that
 into coordinates and a time zone, and make_box() into the box to search. Kept in the board's non-volatile
 memory from byte 192 (wifi_store.py uses 64-164, the plane counter 0-5): 3 bytes magic, 1 byte length, text.
 """
@@ -28,6 +29,11 @@ class Place:
     @property
     def found(self):
         return self.lat is not None
+
+    @property
+    def box(self):
+        """Where to look, as "top,bottom,left,right". Only once it's been found."""
+        return parse_box(self.query) or make_box(self.lat, self.lon, self.miles, self.looking)
 
 
 def _nvm():
@@ -157,6 +163,20 @@ def zip_in_address(text):
     return None
 
 
+def parse_box(text):
+    """A box copied from the map page, tidied up as "top,bottom,left,right" in degrees, else None."""
+    try:
+        edges = [float(v) for v in text.split(",")]
+    except ValueError:
+        return None
+    if len(edges) != 4:
+        return None
+    top, bottom, left, right = edges
+    if not (-85 <= bottom < top <= 85 and -180 <= left < right <= 180 and top - bottom < 3 and right - left < 5):
+        return None
+    return "{:.4f},{:.4f},{:.4f},{:.4f}".format(top, bottom, left, right)
+
+
 def make_box(lat, lon, miles, looking="any"):
     """The search box as "top,bottom,left,right". Looking one way, home is just inside the opposite edge."""
     up = miles / 69.0
@@ -202,7 +222,11 @@ def look_up(place, get_json):
     query = place.query.strip()
     plus = split_plus_code(query)
     spot = parse_coordinates(query)
-    if spot:
+    box = parse_box(query)
+    if box:
+        top, bottom, left, right = (float(v) for v in box.split(","))
+        spot = (top + bottom) / 2, (left + right) / 2, "Your flight zone"
+    elif spot:
         spot = spot + ("Exact spot",)
     elif plus:
         code, town = plus

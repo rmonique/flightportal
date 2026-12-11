@@ -70,7 +70,7 @@ NIGHT_CLOCK = _bool("NIGHT_CLOCK", True)
 # A place set from the phone setup page is used instead of BOUNDS_BOX, UTC_OFFSET and DST_RULE
 PLACE = place.load()
 if PLACE and PLACE.found:
-    BOUNDS_BOX = place.make_box(PLACE.lat, PLACE.lon, PLACE.miles, PLACE.looking)
+    BOUNDS_BOX = PLACE.box
     UTC_OFFSET = PLACE.offset  # includes daylight saving
     DST_RULE = "NONE"
     if PLACE.looking in ("north", "south"):

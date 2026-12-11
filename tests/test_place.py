@@ -54,6 +54,11 @@ for looking, side in (("north", 0), ("south", 1), ("west", 2), ("east", 3)):
     opposite = {0: 1, 1: 0, 2: 3, 3: 2}[side]
     assert abs(reach[side] - 0.1) < 1e-3 and abs(reach[opposite] - 0.01) < 1e-3, looking
 
+# Boxes copied from the map page
+assert pl.parse_box(" 47.65, 47.6,-122.4, -122.301234 ") == "47.6500,47.6000,-122.4000,-122.3012"
+for bad in ("47.6,47.65,-122.4,-122.3", "47.65,47.6,-122.3,-122.4", "47.65,47.6,-122.4", "80,10,-122,-120", "a,b,c,d", "98109", ""):
+    assert pl.parse_box(bad) is None, bad
+
 # Storage, next to the WiFi details and the plane counter
 nvm = bytearray(b"\xff" * 512)
 nvm[0:6] = b"\xf1\x1c\x50\x00\x00\x07"
@@ -88,6 +93,12 @@ p = pl.Place("Quincy, MA")
 assert pl.look_up(p, fake([("name=Quincy%2C%20MA", TOWN), ("forecast", ZONE)])) and p.name == "Quincy, Massachusetts"
 p = pl.Place("10115")  # a ZIP-like code the ZIP service doesn't know
 assert pl.look_up(p, fake([("zippopotam", None), ("name=10115", TOWN), ("forecast", ZONE)]))
+p = pl.Place("47.65,47.60,-122.40,-122.30", 15, "south")
+assert pl.look_up(p, fake([("latitude=47.62&longitude=-122.35", ZONE)])) and p.name == "Your flight zone"
+assert p.box == "47.6500,47.6000,-122.4000,-122.3000"  # as drawn, whatever the other choices
+pl.save(p, nvm)
+assert pl.load(nvm).box == p.box
+assert pl.Place("98109", 4, "any", 47.6, -122.3).box == pl.make_box(47.6, -122.3, 4)
 p = pl.Place("42.3, -71.0")
 assert pl.look_up(p, fake([("forecast", ZONE)])) and p.name == "Exact spot"
 p = pl.Place("London, uk")

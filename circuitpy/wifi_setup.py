@@ -23,6 +23,7 @@ MAX_CLIENTS = 5      # Phones open several connections at once, some of which th
 CLIENT_TIMEOUT = 5
 NO_CLIENT = 255
 KEEP = "*keep"
+MAP_PAGE = "rmonique.github.io/flightportal"  # docs/ in the repository
 DEFAULT_ADDRESS = b"\xc0\xa8\x04\x01"  # 192.168.4.1, what the ESP32 uses on its own network
 
 PAGE_TOP = """<!DOCTYPE html><html><head><meta charset="utf-8">
@@ -43,23 +44,23 @@ FORM_WIFI = """<option value="">Other (type the name)</option></select>
 <input id="p" name="p" type="password" maxlength="63" autocapitalize="off" autocorrect="off" spellcheck="false">
 <label><input class="s" type="checkbox" onclick="p.type=this.checked?'text':'password'">Show password</label></div>
 <p class="n">Only 2.4 GHz networks work. If yours isn't listed, move the display closer to the router and restart it.</p>
-<h2>2. Where you are</h2><label for="w">ZIP code or town</label>
-<input id="w" name="w" maxlength="80" autocorrect="off" spellcheck="false" placeholder="98109 or Seattle, WA" value=\""""
+<h2>2. Where you are</h2><label for="w">ZIP code, town, or flight zone from the map</label>
+<input id="w" name="w" maxlength="80" autocorrect="off" spellcheck="false" placeholder="98109 or Seattle, WA" oninput="show()" value=\""""
 FORM_MILES = """"><p class="n">The clock's time zone is set from this too. Outside the US, use your town and country.</p>
-<label for="m">How far away to look for planes</label><select id="m" name="m">"""
-FORM_LOOKING = """</select><label for="d">Which way does your window face?</label><select id="d" name="d">"""
+<div id="k"><label for="m">How far away to look for planes</label><select id="m" name="m">"""
+FORM_LOOKING = """</select></div><label for="d">Which way does your window face?</label><select id="d" name="d">"""
 FORM_END = """</select><button>Save</button></form>
-<details><summary>Use your exact spot instead of a ZIP code</summary><ol>
-<li>Do this before joining """ + AP_NAME + """, as maps need the internet.</li>
-<li>In Google Maps, touch and hold your home until a red pin drops.</li>
-<li>Copy the numbers it shows, like <b>47.6205, -122.3493</b>, or the code, like <b>JMC2+67 Seattle, Washington</b>. Copy the town after the code too.</li>
-<li>Join """ + AP_NAME + """ again and paste them in the ZIP code box.</li></ol></details>
+<details><summary>Draw your flight zone on a map instead</summary><ol>
+<li>Do this before joining """ + AP_NAME + """, as the map needs the internet.</li>
+<li>Open <b>""" + MAP_PAGE + """</b> on your phone.</li>
+<li>Move the box over the sky you can see, and tap Copy.</li>
+<li>Join """ + AP_NAME + """ again and paste it in the ZIP code box.</li></ol></details>
 <details><summary>Getting the wrong planes?</summary><ul>
-<li>It shows planes you can't see: look less far away, or choose the way your window faces.</li>
-<li>It hardly shows any: look further away, or choose all around.</li>
+<li>It shows planes you can't see: look less far away, choose the way your window faces, or draw a smaller zone.</li>
+<li>It hardly shows any: look further away, choose all around, or draw a bigger zone.</li>
 <li>To come back here any time, shake the display until it says WiFi setup, then join """ + AP_NAME + """.</li></ul></details>
 <script>function g(i){return document.getElementById(i)}var p=g("p");
-function show(){var v=g("n").value;g("o").hidden=!!v;g("q").hidden=v=="*keep"}show()</script>"""
+function show(){var v=g("n").value;g("o").hidden=!!v;g("q").hidden=v=="*keep";g("k").hidden=g("w").value.split(",").length==4}show()</script>"""
 MILES_TEXT = {1: "1 mile: only right overhead", 2: "2 miles: close by", 4: "4 miles: easy to see on a clear day",
               8: "8 miles: some will be hard to spot", 15: "15 miles: many will be out of sight"}
 LOOKING_TEXT = {"any": "All around, or not sure", "north": "North", "east": "East", "south": "South", "west": "West"}

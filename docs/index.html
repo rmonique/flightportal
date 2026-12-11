@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flight Portal: choose your flight zone</title>
+<meta name="description" content="Draw the patch of sky your Flight Portal should watch.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+:root { --night: #10151f; --panel: #1a2230; --text: #eef; --quiet: #a9b8cc; --amber: #ffb52e; --line: #3a475c }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--night); color: var(--text); font: 16px/1.4 system-ui, sans-serif }
+header, footer { padding: 12px 16px; background: var(--night) }
+h1 { font-size: 20px; margin: 0 }
+header p { margin: 2px 0 10px; color: var(--quiet); font-size: 15px }
+form { display: flex; gap: 8px }
+input, button { font: inherit; border-radius: 8px; border: 1px solid var(--line); min-height: 44px; padding: 0 12px }
+input { flex: 1; min-width: 0; background: #fff; color: #111 }
+button { background: var(--panel); color: var(--text); cursor: pointer; white-space: nowrap }
+button.main { background: var(--amber); border-color: var(--amber); color: #111; font-weight: 600; width: 100% }
+:focus-visible { outline: 3px solid #6cb6ff; outline-offset: 2px }
+#map { flex: 1; min-height: 200px; background: #cdd5d9 }
+#here { width: 100%; margin-bottom: 8px }
+#said { margin: 0 0 10px; min-height: 42px; font-size: 15px }
+#said.bad { color: #ffb3a8 }
+footer { max-height: 60vh; overflow: auto }
+footer ol { margin: 10px 0 4px; padding-left: 22px }
+footer li { margin: 6px 0 }
+code { display: block; user-select: all; white-space: nowrap; overflow-x: auto; font-size: 14px; letter-spacing: -.2px; background: var(--panel); border: 1px solid var(--line); padding: 10px; border-radius: 8px; margin-top: 10px }
+.small { color: var(--quiet); font-size: 13px; margin: 10px 0 0 }
+a { color: var(--amber) }
+.leaflet-container { font: inherit }
+.leaflet-control-attribution { font-size: 11px }
+.leaflet-control-attribution a { color: #0078a8 }
+.grip, .mover { display: grid; place-items: center; touch-action: none }
+.grip::after { content: ""; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 4px solid #d9480f; box-shadow: 0 1px 4px #0008 }
+.mover::after { content: "\2725"; width: 40px; height: 40px; line-height: 38px; text-align: center; font-size: 24px; border-radius: 50%; background: #d9480f; color: #fff; box-shadow: 0 1px 4px #0008 }
+.key { background: #fffd; color: #222; padding: 5px 9px; border-radius: 6px; font-size: 13px }
+.key i { display: inline-block; width: 22px; height: 9px; background: #1c7ed6aa; margin-right: 6px }
+@media (min-width: 800px) {
+  body { display: grid; grid-template: auto 1fr / 380px 1fr }
+  #map { grid-area: 1 / 2 / 3 / 3 }
+  header { padding-top: 24px } footer { max-height: none }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Choose your flight zone</h1>
+  <p>Move the box over the sky you can see.</p>
+  <button id="here" type="button">Use my location</button>
+  <form id="find" role="search">
+    <input id="place" aria-label="Address, town or ZIP code" placeholder="or type an address or ZIP code" autocomplete="off">
+    <button>Find</button>
+  </form>
+</header>
+<div id="map" role="application" aria-label="Map with a box to move and resize"></div>
+<footer>
+  <p id="said" role="status"></p>
+  <button id="copy" class="main" type="button">Copy my flight zone</button>
+  <div id="next" hidden>
+    <code id="zone"></code>
+    <ol>
+      <li>Is the display showing a clock or a flight? Shake it until it says <b>WiFi setup</b>.</li>
+      <li>In your phone's WiFi settings, join <b>FlightWiFi</b>. The setup page opens by itself.</li>
+      <li>Choose your WiFi, or keep the one it has. Then, under <b>Where you are</b>, paste your flight zone.</li>
+      <li>Press <b>Save</b>.</li>
+    </ol>
+  </div>
+  <p class="small"><a id="live" target="_blank" rel="noopener">See planes here now on Flightradar24</a>. Your location stays on your phone, apart from loading the map and searches from OpenStreetMap.</p>
+</footer>
+<script src="leaflet/leaflet.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const MILE = 1 / 69;                 // in degrees of latitude
+const START_MILES = 3;               // from home to each side of a new box
+const PATH_MILES = 9;                // how far out to draw the landing paths
+const SMALLEST = 0.5, LARGEST = 60;  // miles across. The display itself takes up to about 200.
+const wide = lat => MILE / Math.cos(lat * Math.PI / 180);  // a mile, in degrees of longitude
+
+const map = L.map("map", { zoomControl: false, worldCopyJump: true, zoomSnap: .25 }).setView([39.5, -98], 4);
+L.control.zoom({ position: "topright" }).addTo(map);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 17, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, runways from <a href="https://ourairports.com/">OurAirports</a>'
+}).addTo(map);
+
+// ---- The box ----
+let box = null;  // {top, bottom, left, right} in degrees
+const shape = L.rectangle([[0, 0], [0, 0]], { color: "#d9480f", weight: 3, fillColor: "#ff922b", fillOpacity: .18, interactive: false });
+const grip = (className, size, alt) => L.marker([0, 0], {
+  draggable: true, autoPan: true, keyboard: false, alt, icon: L.divIcon({ className, iconSize: [size, size] }) });
+const corners = [["top", "left"], ["top", "right"], ["bottom", "left"], ["bottom", "right"]].map(([v, h]) => {
+  const marker = grip("grip", 44, "Drag to resize");
+  marker.on("drag", () => {
+    const at = marker.getLatLng(), other = { top: box.bottom, bottom: box.top, left: box.right, right: box.left };
+    const clamp = (value, from, mile) => {  // keep this edge on its own side of the opposite one
+      const up = v === "top" && mile === MILE || h === "right" && mile !== MILE ? 1 : -1;
+      return from + up * Math.min(LARGEST * mile, Math.max(SMALLEST * mile, up * (value - from)));
+    };
+    box[v] = clamp(at.lat, other[v], MILE);
+    box[h] = clamp(at.lng, other[h], wide(at.lat));
+    draw(marker);
+  });
+  marker.on("dragend", () => draw());
+  return { marker, v, h };
+});
+const mover = grip("mover", 48, "Drag to move the box");
+mover.on("drag", () => {
+  const at = mover.getLatLng(), y = (box.top - box.bottom) / 2, x = (box.right - box.left) / 2;
+  box = { top: at.lat + y, bottom: at.lat - y, left: at.lng - x, right: at.lng + x };
+  draw(mover);
+});
+
+const size = () => [(box.right - box.left) / wide((box.top + box.bottom) / 2), (box.top - box.bottom) / MILE];
+// What the display's setup page takes: top, bottom, left, right
+const code = () => [box.top, box.bottom, box.left, box.right].map(v => v.toFixed(4)).join(",");
+
+function say(text, bad) {
+  $("said").textContent = text;
+  $("said").className = bad ? "bad" : "";
+}
+
+function draw(dragging) {
+  shape.setBounds([[box.bottom, box.left], [box.top, box.right]]);
+  for (const { marker, v, h } of corners) if (marker !== dragging) marker.setLatLng([box[v], box[h]]);
+  const middle = [(box.top + box.bottom) / 2, (box.left + box.right) / 2];
+  if (mover !== dragging) mover.setLatLng(middle);
+  const [x, y] = size().map(v => v < 10 ? v.toFixed(1) : Math.round(v));
+  const big = Math.max(...size());
+  say(`${x} by ${y} miles. ` + (big > 20 ? "That's big: many planes will be out of sight." : big < 2 ? "That's small: you may not see many planes." : "Drag the corners to resize it."));
+  $("zone").textContent = code();
+  $("copy").textContent = "Copy my flight zone";
+  $("live").href = `https://www.flightradar24.com/${middle.map(v => v.toFixed(2)).join(",")}/11`;
+}
+
+function placeBox(lat, lon) {
+  const y = START_MILES * MILE, x = START_MILES * wide(lat);
+  box = { top: lat + y, bottom: lat - y, left: lon - x, right: lon + x };
+  for (const layer of [shape, mover, ...corners.map(c => c.marker)]) layer.addTo(map);
+  draw();
+  $("copy").disabled = false;
+  showBox();
+}
+const showBox = () => map.fitBounds(shape.getBounds().pad(.25), { animate: false });
+new ResizeObserver(() => map.invalidateSize({ animate: false })).observe($("map"));
+
+// ---- Home ----
+const home = L.circleMarker([0, 0], { radius: 7, color: "#fff", weight: 3, fillColor: "#1971c2", fillOpacity: 1 }).bindTooltip("Home");
+function goHome(lat, lon) {
+  home.setLatLng([lat, lon]).addTo(map);
+  placeBox(lat, lon);
+}
+
+$("here").onclick = () => {
+  if (!navigator.geolocation) return say("This browser can't share its location. Type an address instead.", true);
+  say("Finding you…");
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => goHome(coords.latitude, coords.longitude),
+    error => say(error.code === 1 ? "Location is turned off for this page. Type an address or ZIP code instead." : "Couldn't find you. Type an address or ZIP code instead.", true),
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+};
+
+$("find").onsubmit = async event => {
+  event.preventDefault();
+  const query = $("place").value.trim();
+  if (!query) return $("place").focus();
+  say("Searching…");
+  try {
+    // A bare 5-digit number is taken as a US ZIP code
+    const us = /^\d{5}$/.test(query) ? "&countrycodes=us" : "";
+    const reply = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1" + us + "&q=" + encodeURIComponent(query));
+    if (!reply.ok) throw new Error(reply.status);
+    const [found] = await reply.json();
+    if (!found) return say("Couldn't find that. Check the spelling, or add the town and state.", true);
+    $("place").blur();
+    goHome(+found.lat, +found.lon);
+  } catch {
+    say("The search isn't answering. Try again, or move the map yourself.", true);
+  }
+};
+
+// Anyone who'd rather not search can tap the map
+map.on("click", event => { if (!box) goHome(event.latlng.lat, event.latlng.wrap().lng); });
+
+// ---- Copy ----
+$("copy").disabled = true;
+$("copy").onclick = async () => {
+  if ($("next").hidden) {  // the steps take some of the map's room on a phone
+    $("next").hidden = false;
+    map.invalidateSize({ animate: false });
+    showBox();
+  }
+  try {
+    await navigator.clipboard.writeText(code());
+    $("copy").textContent = "Copied";
+  } catch {
+    getSelection().selectAllChildren($("zone"));
+    say("Copy the line below.");
+  }
+  $("next").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "end" });
+};
+
+// ---- Landing paths: a narrow wedge out from both ends of each runway ----
+const paths = L.layerGroup().addTo(map);
+const key = L.control({ position: "topleft" });
+key.onAdd = () => Object.assign(document.createElement("div"), { className: "key", innerHTML: "<i></i>Where planes line up to land" });
+let airports = [];
+function wedge(lat, lon, fromLat, fromLon) {
+  const mile = wide(lat), north = (lat - fromLat) / MILE, east = (lon - fromLon) / mile, length = Math.hypot(north, east);
+  const n = north / length, e = east / length, spread = PATH_MILES * .06;
+  const at = side => [lat + (n * PATH_MILES - e * side) * MILE, lon + (e * PATH_MILES + n * side) * mile];
+  return [[lat, lon], at(-spread), at(spread)];
+}
+function drawPaths() {
+  paths.clearLayers();
+  key.remove();
+  if (map.getZoom() < 8) return;
+  const view = map.getBounds().pad(.6);
+  for (const [airport, , runways] of airports) {
+    if (!view.contains([runways[0][0], runways[0][1]])) continue;
+    for (const [a, b, c, d] of runways) {
+      L.polygon([wedge(a, b, c, d), wedge(c, d, a, b)].map(w => [w]), { stroke: false, fillColor: "#1c7ed6", fillOpacity: .3, interactive: false }).addTo(paths);
+      L.polyline([[a, b], [c, d]], { color: "#0b3d66", weight: 4, interactive: false }).addTo(paths);
+    }
+    L.circleMarker([runways[0][0], runways[0][1]], { radius: 1, opacity: 0 }).bindTooltip(airport, { permanent: true, direction: "center", offset: [0, 14] }).addTo(paths);
+    key.addTo(map);
+  }
+}
+map.on("moveend", drawPaths);
+fetch("runways.json").then(reply => reply.json()).then(list => { airports = list; drawPaths(); }).catch(() => {});
+say("Start with your location, an address, or a tap on the map.");
+</script>
+</body>
+</html>
