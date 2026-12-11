@@ -1,3 +1,11 @@
+# If the last run couldn't get online, open the phone setup page instead of the flight display.
+# First thing, while memory is still free. It ends by restarting the board.
+import wifi_store
+setup_reason = wifi_store.take_setup_request()
+if setup_reason:
+    import wifi_setup
+    wifi_setup.run(setup_reason)
+
 import time
 import os
 import board
@@ -8,6 +16,7 @@ import json
 from json_filter import JsonFilter
 import clock
 import themes
+from orientation import Orientation
 import random
 
 import adafruit_display_text.label
@@ -49,10 +58,19 @@ def setting_int(name, default):
         print("Ignoring invalid "+name+" in settings.toml:", value)
         return default
 
-WIFI_SSID = os.getenv("CIRCUITPY_WIFI_SSID")
-WIFI_PASSWORD = os.getenv("CIRCUITPY_WIFI_PASSWORD")
-if not WIFI_SSID or not WIFI_PASSWORD:
-    raise ValueError("Missing CIRCUITPY_WIFI_SSID or CIRCUITPY_WIFI_PASSWORD in settings.toml")
+# WiFi networks to try, in order: the one saved from the phone setup page, then the one in settings.toml
+# (if it's been changed from the example). With neither, the setup page opens.
+WIFI_NETWORKS = []
+saved_wifi = wifi_store.load()
+if saved_wifi:
+    WIFI_NETWORKS.append(saved_wifi)
+settings_wifi = (os.getenv("CIRCUITPY_WIFI_SSID") or "", os.getenv("CIRCUITPY_WIFI_PASSWORD") or "")
+if settings_wifi[0] and settings_wifi[0] != "wifi network" and settings_wifi != saved_wifi:
+    WIFI_NETWORKS.append(settings_wifi)
+if not WIFI_NETWORKS:
+    print("No WiFi set, opening the setup page")
+    wifi_store.request_setup(wifi_store.SETUP_NO_WIFI)
+    microcontroller.reset()
 
 # Show WiFi/request status on the board's status LED
 STATUS_LEDS=setting_bool("STATUS_LEDS", True)
@@ -73,8 +91,8 @@ TEMP_UNIT="F" if str(os.getenv("TEMP_UNIT") or "C").strip().upper().startswith("
 # The plane animation flies the way the real plane is going (east = right).
 # Set True if your display faces north, so east is on your left.
 FLIP_PLANE_DIRECTION=setting_bool("FLIP_PLANE_DIRECTION", False)
-# Turn the whole picture upside down, for a panel mounted the other way up (e.g. in a case)
-FLIP_DISPLAY=setting_bool("FLIP_DISPLAY", False)
+# Which way up the picture is: "True" turns it upside down, "auto" follows the motion sensor
+orientation=Orientation(os.getenv("FLIP_DISPLAY"))
 # The edge of the display fills up over each minute on the idle clock
 SECONDS_RING=setting_bool("SECONDS_RING", False)
 # Night mode: between these local hours (0-23) don't look up flights. -1 = off.
@@ -103,6 +121,8 @@ SEARCH_LIMIT=5
 # Seconds to let the ESP32 WiFi chip boot after a reset before connecting.
 # (3s didn't stop the first connect failing on ESP32 firmware 1.2.2 - updating the firmware is the likely fix)
 ESP_RESET_WAIT=1
+# Tries at joining each WiFi network (about 12s each) before opening the phone setup page
+WIFI_ATTEMPTS=5
 #Area to search for flights, see settings.toml
 BOUNDS_BOX=os.getenv("BOUNDS_BOX")
 if not BOUNDS_BOX:
@@ -156,7 +176,7 @@ status_light = neopixel.NeoPixel(
 )
 if not STATUS_LEDS:
     status_light.fill(0)
-wifi = WiFiManager(esp, WIFI_SSID, WIFI_PASSWORD, status_pixel=status_light if STATUS_LEDS else None)
+wifi = WiFiManager(esp, WIFI_NETWORKS[0][0], WIFI_NETWORKS[0][1], status_pixel=status_light if STATUS_LEDS else None)
 try:
     fw = esp.firmware_version  # str in newer adafruit_esp32spi, bytes in older
     if not isinstance(fw, str):
@@ -168,7 +188,7 @@ except Exception as e:
 
 # The LED matrix display. We only need the display, so use Matrix rather than the full
 # MatrixPortal helper, which also sets up its own network stack and Adafruit IO client (costs RAM).
-display = Matrix(width=64, height=32, bit_depth=2, rotation=180 if FLIP_DISPLAY else 0).display
+display = Matrix(width=64, height=32, bit_depth=2, rotation=orientation.rotation).display
 
 # Some memory shenanigans - the board doesn't do great at assigning big strings dynamically.
 # So we create one static array at startup and reuse it for every flight. The details response is
@@ -206,6 +226,7 @@ def feed_sleep(total_seconds, step_seconds=0.5):
         remaining = end - time.monotonic()
         if remaining <= 0:
             break
+        orientation.update(display)
         time.sleep(min(step_seconds, remaining))
 
 def safe_text(value):
@@ -835,7 +856,8 @@ def idle_wait(total_seconds, night=False):
         remaining=end-time.monotonic()
         if remaining<=0:
             break
-        step=0.1 if (SHOW_CLOCK and (ring_active(night) or particles_active(night))) else 5
+        step=0.1 if (SHOW_CLOCK and (ring_active(night) or particles_active(night))) else 1
+        orientation.update(display)
         time.sleep(min(step, remaining))
 
 
@@ -999,46 +1021,43 @@ def parse_details_json():
 
 def checkConnection():
     print("Check and reconnect WiFi")
-    attempts=10
-    attempt=1
-    
-    # First check if ESP32 is responsive by trying to get status
-    is_connected = False
-    try:
-        is_connected = (esp.status == adafruit_esp32spi.WL_CONNECTED)
-    except (TimeoutError, OSError) as e:
-        print("ESP32 not responding to status check, forcing hard reset")
-        print(e.__class__.__name__+": "+str(e))
-        w.feed()
-        wifi.reset()
-        feed_sleep(2)  # Give ESP32 time to reset
-    
-    while (not is_connected) and attempt<attempts:
-        print("Connect attempt "+str(attempt)+" of "+str(attempts))
-        print("Reset ESP...")
-        w.feed()
-        wifi.reset()
-        feed_sleep(ESP_RESET_WAIT)  # Let the ESP32 finish booting, or the first connect tends to fail
-        print("Attempt WiFi connect...")
-        w.feed()
-        try:
-            wifi.connect()
-            is_connected = True
-        except (OSError, TimeoutError) as e:
-            print(e.__class__.__name__+"--------------------------------------")
-            print(e)
-            is_connected = False
-        attempt+=1
-    
-    # Check final connection status
     try:
         if esp.status == adafruit_esp32spi.WL_CONNECTED:
-            print("Successfully connected.")
-        else:
-            print("Failed to connect.")
+            print("Already connected.")
+            return
     except (TimeoutError, OSError) as e:
-        print("ESP32 still not responding after reset attempts")
+        print("ESP32 not responding to status check")
         print(e.__class__.__name__+": "+str(e))
+    connect_wifi()
+
+
+# Join one of WIFI_NETWORKS. If none works after WIFI_ATTEMPTS tries each, restart into the phone setup page
+# (wifi_setup.py), which itself goes back to trying these networks if nobody uses it.
+# WiFiManager's own connect() retries forever without feeding the watchdog, so a wrong password
+# made the board restart over and over.
+def connect_wifi():
+    for attempt in range(1, WIFI_ATTEMPTS+1):
+        for ssid, password in WIFI_NETWORKS:
+            print("Connect attempt "+str(attempt)+" of "+str(WIFI_ATTEMPTS))
+            w.feed()
+            try:
+                wifi.pixel_status((100, 0, 0))
+                wifi.reset()
+                feed_sleep(ESP_RESET_WAIT)  # Let the ESP32 finish booting, or the first connect tends to fail
+                w.feed()
+                esp.connect_AP(ssid, password, timeout_s=10)
+                wifi.pixel_status((0, 100, 0))
+                print("Successfully connected.")
+                w.feed()
+                return
+            except (OSError, TimeoutError, RuntimeError) as e:
+                print("Failed to connect:", e.__class__.__name__, e)
+    print("Couldn't join any network, opening the setup page")
+    wifi_store.request_setup(wifi_store.SETUP_FAILED)
+    microcontroller.reset()
+
+# wifi.get() reconnects by calling this if the connection has dropped
+wifi.connect = connect_wifi
 
 
 # Print the start of a response body, small enough not to blow memory.

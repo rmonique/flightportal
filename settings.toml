@@ -1,5 +1,6 @@
 # This file is where you keep secret settings, passwords, and tokens!
 # If you put them in the code you risk committing that info or sharing it
+# Your WiFi. Leave these two as they are, or set both to "", to set the WiFi from a phone instead (see README).
 CIRCUITPY_WIFI_SSID = "wifi network"
 CIRCUITPY_WIFI_PASSWORD = "wifi password"
 
@@ -37,7 +38,8 @@ TEMP_UNIT = "C"
 # The plane animation flies the way the real plane is going, east to the right as on a map.
 # Set "True" if your display faces north, so east is on your left.
 FLIP_PLANE_DIRECTION = "False"
-# Set "True" if everything shows upside down (the panel is mounted the other way up)
+# Set "True" if everything shows upside down (the panel is mounted the other way up), or "auto" to turn the
+# picture to match which way up the case is standing (made for the v4 case)
 FLIP_DISPLAY = "False"
 # Night mode: between these hours (0-23, local time) don't look up flights. Remove or set to -1 to disable.
 NIGHT_START = 23

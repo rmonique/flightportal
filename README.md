@@ -61,12 +61,12 @@ The 8 side screws cut their own threads in the plastic, so stop once they're snu
 ## Setup
 
 1. Install CircuitPython on the MatrixPortal as described in https://learn.adafruit.com/adafruit-matrixportal-m4/install-circuitpython. It shows up as a `CIRCUITPY` drive when plugged in over USB.
-2. Copy `code.py`, `json_filter.py`, `clock.py`, `themes.py`, `ICAO.csv` and `settings.toml` to the `CIRCUITPY` drive.
-3. Edit `settings.toml` on the drive: add your WiFi name and password, and set `BOUNDS_BOX` to the area you want to watch (top latitude, bottom latitude, left longitude, right longitude). The rest is optional:
+2. Copy `code.py`, `json_filter.py`, `clock.py`, `themes.py`, `wifi_store.py`, `wifi_setup.py`, `orientation.py`, `ICAO.csv` and `settings.toml` to the `CIRCUITPY` drive.
+3. Edit `settings.toml` on the drive: add your WiFi name and password (or leave them as they are and [set the WiFi from a phone](#setting-the-wifi-from-a-phone)), and set `BOUNDS_BOX` to the area you want to watch (top latitude, bottom latitude, left longitude, right longitude). The rest is optional:
    - `MAX_ALTITUDE` skips flights above that height; otherwise the lowest flight in the box is shown.
    - `UTC_OFFSET` and `DST_RULE` set your time zone, which turns on a clock (time and date) when no flight is overhead. `SHOW_CLOCK` and `CLOCK_24H` control it, and `SECONDS_RING` fills the edge of the display over each minute like a second hand. `SHOW_COUNT` shows how many planes have been shown today in the top-right corner, and `SHOW_TEMP` the outside temperature in the top-left (`TEMP_UNIT` "C" or "F"; from open-meteo.com for the middle of `BOUNDS_BOX`, checked every 30 minutes).
    - The plane animation flies the way the real plane is heading, east to the right as on a map. Set `FLIP_PLANE_DIRECTION = "True"` if your display faces north (east on your left).
-   - `FLIP_DISPLAY = "True"` turns everything upside down, if the panel ends up mounted the other way up.
+   - `FLIP_DISPLAY = "True"` turns everything upside down, if the panel ends up mounted the other way up. `"auto"` uses the MatrixPortal's motion sensor, so the v4 case can stand with its USB-C port on either side and the picture turns to match. If `"auto"` comes out upside down, your panel is mounted the other way up in the case, so use `"True"` or `"False"`.
    - `NIGHT_START` and `NIGHT_END` (hours, local time) pause flight lookups overnight and show a dim clock, or turn the display off with `NIGHT_CLOCK = "False"`.
    - `THEME` picks a colour theme: `"classic"`, `"christmas"`, `"halloween"`, `"thanksgiving"`, `"july4"`, `"newyear"` or `"valentines"`, or `"auto"` to follow the calendar (dates are in `AUTO_THEMES` in `themes.py`). Holiday themes add pixel-art decorations to the flight display (holly, Santa and candy canes; a pumpkin, bat and ghost; a turkey and maple leaves; a flag and fireworks; fireworks and champagne; hearts) and snow or confetti drifting behind the clock. Themes and their art live in `themes.py` if you want to add your own.
    - `STATUS_LEDS` turns the status LED on or off.
@@ -83,6 +83,22 @@ If WiFi always fails on the first connect attempt after a restart, the board's E
    The libraries used are adafruit_matrixportal, adafruit_esp32spi, adafruit_requests, adafruit_display_text, adafruit_bitmap_font and neopixel, plus their dependencies.
 
 The board restarts and runs the new code whenever you save a file to the drive.
+
+## Setting the WiFi from a phone
+
+If the board can't join a WiFi network, it starts its own one, called `FlightWiFi`, and the panel shows how to use it:
+
+1. In the phone's WiFi settings, join `FlightWiFi`. It has no password.
+2. The setup page usually opens by itself. If not, open `http://192.168.4.1` in the phone's browser.
+3. Choose your WiFi network, type its password and press Connect. The board restarts and joins it.
+
+If it can't join (a mistyped password, say), setup comes back after about a minute. If nobody uses the setup page for 5 minutes, the board tries the WiFi again, so it recovers by itself after a power cut or router restart. Only 2.4 GHz networks work.
+
+Because `FlightWiFi` has no password, someone nearby with the right tools could read what's typed into the setup page while it's being used.
+
+Details entered this way are kept in the board's non-volatile memory, not in `settings.toml`, and are tried before the ones in `settings.toml`. **Before giving a board to someone else,** set both `CIRCUITPY_WIFI_` lines in `settings.toml` to `""`, and forget any saved network by running this in the serial console (Ctrl+C first): `import wifi_store; wifi_store.clear()`. The board then starts in setup mode. `BOUNDS_BOX` and the time zone still have to be set in `settings.toml` for where it's going.
+
+The page is in `wifi_setup.py`; `python3 tools/test_wifi_setup.py` tests it on a computer.
 
 ## Customising
 
