@@ -61,8 +61,8 @@ The 8 side screws cut their own threads in the plastic, so stop once they're snu
 ## Setup
 
 1. Install CircuitPython on the MatrixPortal as described in https://learn.adafruit.com/adafruit-matrixportal-m4/install-circuitpython. It shows up as a `CIRCUITPY` drive when plugged in over USB.
-2. Copy `code.py`, `json_filter.py`, `clock.py`, `themes.py`, `wifi_store.py`, `wifi_setup.py`, `orientation.py`, `ICAO.csv` and `settings.toml` to the `CIRCUITPY` drive.
-3. Edit `settings.toml` on the drive: add your WiFi name and password (or leave them as they are and [set the WiFi from a phone](#setting-the-wifi-from-a-phone)), and set `BOUNDS_BOX` to the area you want to watch (top latitude, bottom latitude, left longitude, right longitude). The rest is optional:
+2. Copy `code.py`, `json_filter.py`, `clock.py`, `themes.py`, `wifi_store.py`, `wifi_setup.py`, `orientation.py`, `place.py`, `ICAO.csv` and `settings.toml` to the `CIRCUITPY` drive.
+3. Edit `settings.toml` on the drive: add your WiFi name and password (or leave them as they are and [set them from a phone](#setting-it-up-from-a-phone)), and set `BOUNDS_BOX` to the area you want to watch (top latitude, bottom latitude, left longitude, right longitude). The rest is optional:
    - `MAX_ALTITUDE` skips flights above that height; otherwise the lowest flight in the box is shown.
    - `UTC_OFFSET` and `DST_RULE` set your time zone, which turns on a clock (time and date) when no flight is overhead. `SHOW_CLOCK` and `CLOCK_24H` control it, and `SECONDS_RING` fills the edge of the display over each minute like a second hand. `SHOW_COUNT` shows how many planes have been shown today in the top-right corner, and `SHOW_TEMP` the outside temperature in the top-left (`TEMP_UNIT` "C" or "F"; from open-meteo.com for the middle of `BOUNDS_BOX`, checked every 30 minutes).
    - The plane animation flies the way the real plane is heading, east to the right as on a map. Set `FLIP_PLANE_DIRECTION = "True"` if your display faces north (east on your left).
@@ -84,21 +84,27 @@ If WiFi always fails on the first connect attempt after a restart, the board's E
 
 The board restarts and runs the new code whenever you save a file to the drive.
 
-## Setting the WiFi from a phone
+## Setting it up from a phone
 
 If the board can't join a WiFi network, it starts its own one, called `FlightWiFi`, and the panel shows how to use it:
 
 1. In the phone's WiFi settings, join `FlightWiFi`. It has no password.
 2. The setup page usually opens by itself. If not, open `http://192.168.4.1` in the phone's browser.
-3. Choose your WiFi network, type its password and press Connect. The board restarts and joins it.
+3. **Your WiFi:** choose your network and type its password. Only 2.4 GHz networks work.
+4. **Where you are:** type a ZIP code, or a town with its state or country ("Quincy, MA", "Dublin, Ireland"). Then choose how far away to look for planes, and which way your window faces if you only see part of the sky. For your exact spot, copy the numbers ("42.3347, -71.0375") or Plus Code ("8XM7+VX Boston, Massachusetts") Google Maps shows when you touch and hold your home, before joining `FlightWiFi`, and paste that in instead.
+5. Press Save. The board restarts, joins the WiFi, looks up the place and shows what it found. The clock's time zone is set from the place too.
 
-If it can't join (a mistyped password, say), setup comes back after about a minute. If nobody uses the setup page for 5 minutes, the board tries the WiFi again, so it recovers by itself after a power cut or router restart. Only 2.4 GHz networks work.
+**To change anything later, shake the display** for a few seconds until it says "WiFi setup", then join `FlightWiFi` again. Everything is filled in as it was, and the current WiFi can be kept.
+
+If the board can't join the WiFi or find the place, setup comes back by itself and says why. If nobody uses the setup page for 5 minutes, the board carries on and tries the WiFi again, so it recovers from a power cut or router restart.
 
 Because `FlightWiFi` has no password, someone nearby with the right tools could read what's typed into the setup page while it's being used.
 
-Details entered this way are kept in the board's non-volatile memory, not in `settings.toml`, and are tried before the ones in `settings.toml`. **Before giving a board to someone else,** set both `CIRCUITPY_WIFI_` lines in `settings.toml` to `""`, and forget any saved network by running this in the serial console (Ctrl+C first): `import wifi_store; wifi_store.clear()`. The board then starts in setup mode. `BOUNDS_BOX` and the time zone still have to be set in `settings.toml` for where it's going.
+Details entered this way are kept in the board's non-volatile memory, not in `settings.toml`. The WiFi is tried before the one in `settings.toml`, and the place is used instead of `BOUNDS_BOX`, `UTC_OFFSET` and `DST_RULE` (and `FLIP_PLANE_DIRECTION`, if the window faces north or south). Places are looked up with zippopotam.us (US ZIP codes) and open-meteo.com.
 
-The page is in `wifi_setup.py`; `python3 tools/test_wifi_setup.py` tests it on a computer.
+**Before giving a board to someone else,** set `BOUNDS_BOX` and both `CIRCUITPY_WIFI_` lines in `settings.toml` to `""`, and forget what was set by phone by running this in the serial console (Ctrl+C first): `import wifi_store; wifi_store.forget_everything()`. The board then starts in setup mode and asks for both.
+
+The page is in `wifi_setup.py` and the lookups in `place.py`. `python3 tools/test_wifi_setup.py`, `test_place.py` and `test_orientation.py` test them on a computer.
 
 ## Customising
 

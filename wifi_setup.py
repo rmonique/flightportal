@@ -1,8 +1,9 @@
-"""Set the WiFi from a phone, with no computer needed.
+"""Set the WiFi and the place to watch from a phone, with no computer needed.
 
-When the board can't get online, code.py restarts into run() below. The board starts its own
+When the board can't get online, or is shaken for a few seconds, code.py restarts into run() below. The board starts its own
 WiFi network, the panel shows how to join it, and a web page on the board asks for the home
-network's name and password. They're saved with wifi_store and the board restarts.
+network's name and password, and where the display is. They're saved with wifi_store and place, and the
+board restarts.
 
 This runs instead of the flight display, not alongside it, as there isn't enough memory for both.
 Only run() needs the board; the rest is tested on a computer by tools/test_wifi_setup.py.
@@ -10,6 +11,7 @@ Only run() needs the board; the rest is tested on a computer by tools/test_wifi_
 import gc
 import time
 
+import place as places
 import wifi_store
 
 AP_NAME = "FlightWiFi"  # At most 10 letters, to fit the panel. The network has no password.
@@ -20,29 +22,47 @@ MAX_REQUEST = 2048
 MAX_CLIENTS = 5      # Phones open several connections at once, some of which they never use
 CLIENT_TIMEOUT = 5
 NO_CLIENT = 255
+KEEP = "*keep"
 DEFAULT_ADDRESS = b"\xc0\xa8\x04\x01"  # 192.168.4.1, what the ESP32 uses on its own network
 
 PAGE_TOP = """<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Flight Portal</title><style>
 body{font:17px system-ui,sans-serif;background:#10151f;color:#eef;margin:0;padding:24px}
-main{max-width:420px;margin:auto}h1{font-size:26px}label{display:block;margin:18px 0 6px}
+main{max-width:420px;margin:auto}h1{font-size:26px}h2{font-size:20px;margin:32px 0 0}li{margin:8px 0}summary{margin-top:18px;color:#ffb52e}label{display:block;margin:18px 0 6px}
 input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;border-radius:8px;border:1px solid #567;background:#fff;color:#111}
 button{margin-top:24px;background:#ffb52e;border:0;font-weight:600}
 .s{width:auto;margin-right:8px}.e{background:#712;padding:12px;border-radius:8px}.n{color:#9ab;font-size:15px}
 </style></head><body><main><h1>Flight Portal</h1>"""
 PAGE_END = "</main></body></html>"
-FORM_TOP = """<p>Choose the WiFi network this display should use.</p>
-<form method="post" action="/save"><label for="n">Network</label>
-<select id="n" name="n" onchange="o.hidden=!!this.value">"""
-FORM_END = """<option value="">Other (type the name)</option></select>
+FORM_TOP = """<form method="post" action="/save"><h2>1. Your WiFi</h2><label for="n">Network</label>
+<select id="n" name="n" onchange="show()">"""
+FORM_WIFI = """<option value="">Other (type the name)</option></select>
 <div id="o"><label for="t">Network name</label>
 <input id="t" name="t" maxlength="32" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-<label for="p">Password</label>
+<div id="q"><label for="p">Password</label>
 <input id="p" name="p" type="password" maxlength="63" autocapitalize="off" autocorrect="off" spellcheck="false">
-<label><input class="s" type="checkbox" onclick="p.type=this.checked?'text':'password'">Show password</label>
-<button>Connect</button></form>
+<label><input class="s" type="checkbox" onclick="p.type=this.checked?'text':'password'">Show password</label></div>
 <p class="n">Only 2.4 GHz networks work. If yours isn't listed, move the display closer to the router and restart it.</p>
-<script>var o=document.getElementById("o"),p=document.getElementById("p");o.hidden=!!document.getElementById("n").value</script>"""
+<h2>2. Where you are</h2><label for="w">ZIP code or town</label>
+<input id="w" name="w" maxlength="80" autocorrect="off" spellcheck="false" placeholder="02127 or Quincy, MA" value=\""""
+FORM_MILES = """"><p class="n">The clock's time zone is set from this too. Outside the US, use your town and country.</p>
+<label for="m">How far away to look for planes</label><select id="m" name="m">"""
+FORM_LOOKING = """</select><label for="d">Which way does your window face?</label><select id="d" name="d">"""
+FORM_END = """</select><button>Save</button></form>
+<details><summary>Use your exact spot instead of a ZIP code</summary><ol>
+<li>Do this before joining """ + AP_NAME + """, as maps need the internet.</li>
+<li>In Google Maps, touch and hold your home until a red pin drops.</li>
+<li>Copy the numbers it shows, like <b>42.3347, -71.0375</b>, or the code, like <b>8XM7+VX Boston, Massachusetts</b>. Copy the town after the code too.</li>
+<li>Join """ + AP_NAME + """ again and paste them in the ZIP code box.</li></ol></details>
+<details><summary>Getting the wrong planes?</summary><ul>
+<li>It shows planes you can't see: look less far away, or choose the way your window faces.</li>
+<li>It hardly shows any: look further away, or choose all around.</li>
+<li>To come back here any time, shake the display until it says WiFi setup, then join """ + AP_NAME + """.</li></ul></details>
+<script>function g(i){return document.getElementById(i)}var p=g("p");
+function show(){var v=g("n").value;g("o").hidden=!!v;g("q").hidden=v=="*keep"}show()</script>"""
+MILES_TEXT = {1: "1 mile: only right overhead", 2: "2 miles: close by", 4: "4 miles: easy to see on a clear day",
+              8: "8 miles: some will be hard to spot", 15: "15 miles: many will be out of sight"}
+LOOKING_TEXT = {"any": "All around, or not sure", "north": "North", "east": "East", "south": "South", "west": "West"}
 
 
 def escape(text):
@@ -80,18 +100,44 @@ def parse_form(body):
     return form
 
 
-def check_details(form):
-    """(name, password, None), or (None, None, problem to show)."""
+def check_wifi(form):
+    """((name, password) or None to keep the current one, problem to show or None)."""
     ssid = form.get("n") or form.get("t") or ""
     password = form.get("p") or ""
+    if ssid == KEEP:
+        return None, None
     if not ssid:
-        return None, None, "Choose a network, or type its name."
+        return None, "Choose a network, or type its name."
     if len(ssid.encode("utf-8")) > 32:
-        return None, None, "That network name is too long."
+        return None, "That network name is too long."
     size = len(password.encode("utf-8"))
     if size and not 8 <= size <= 63:
-        return None, None, "WiFi passwords are 8 to 63 characters. Leave it empty if the network has none."
-    return ssid, password, None
+        return None, "WiFi passwords are 8 to 63 characters. Leave it empty if the network has none."
+    return (ssid, password), None
+
+
+def check_place(form, current, needed):
+    """(place or None to keep the current one, problem to show or None)."""
+    query = (form.get("w") or "").strip()
+    if not query:
+        return None, "Type your ZIP code or town." if needed else None
+    try:
+        miles = int(form.get("m") or 4)
+    except ValueError:
+        miles = 4
+    looking = form.get("d")
+    place = places.Place(query, miles if miles in places.MILES else 4, looking if looking in places.DIRECTIONS else "any")
+    if current and current.found and current.query == query:
+        if (current.miles, current.looking) == (place.miles, place.looking):
+            return None, None
+        # Same spot, so there's no need to look it up again
+        place.lat, place.lon, place.offset, place.name = current.lat, current.lon, current.offset, current.name
+    return place, None
+
+
+def options(choices, selected):
+    return "".join('<option value="' + str(value) + '"' + (" selected" if value == selected else "") + ">" + text + "</option>"
+                   for value, text in choices)
 
 
 def content_length(head):
@@ -125,12 +171,16 @@ def dns_reply(query, ip):
 class Portal:
     """The web page and name server, on an esp32spi radio that already has an address."""
 
-    def __init__(self, esp, address, networks=(), problem=None, feed=lambda: None):
+    def __init__(self, esp, address, networks=(), problem=None, feed=lambda: None,
+                 keep=None, place=None, place_needed=False):
         self.esp = esp
         self.networks = networks
         self.problem = problem
         self.feed = feed
-        self.saved = None
+        self.keep = keep  # name of the current WiFi, if it works
+        self.place = place
+        self.place_needed = place_needed
+        self.saved = None  # (WiFi or None, place or None) once the form is in
         self.last_used = time.monotonic()
         self.page_opened = None
         self.ip = address
@@ -217,15 +267,23 @@ class Portal:
         print("Request:", method, path)
         self.last_used = time.monotonic()
         if method == b"POST" and path == b"/save":
+            wifi = place = None
             try:
-                ssid, password, problem = check_details(parse_form(body))
+                form = parse_form(body)
+                wifi, problem = check_wifi(form)
+                if not problem:
+                    place, problem = check_place(form, self.place, self.place_needed)
             except (ValueError, UnicodeError):
-                ssid, password, problem = None, None, "Those details couldn't be read. Please try again."
+                problem = "Those details couldn't be read. Please try again."
             if problem is None:
                 self.start_page(client)
-                self.send(client, "<p>Saved. The display is restarting and will join <b>" + escape(ssid) + "</b>.</p>"
-                                  "<p>If it can't, setup will start again after about a minute, so you can check the password.</p>" + PAGE_END)
-                self.saved = (ssid, password)
+                name = wifi[0] if wifi else self.keep
+                self.send(client, "<p>Saved. The display is restarting and will join <b>" + escape(name or "your WiFi") + "</b>.</p>")
+                if place and not place.found:
+                    self.send(client, "<p>Then it looks up <b>" + escape(place.query) + "</b> and shows the place it found. "
+                                      "If that's wrong, shake the display until it says WiFi setup to come back here.</p>")
+                self.send(client, "<p>If something doesn't work, setup will start again after about a minute and say why.</p>" + PAGE_END)
+                self.saved = (wifi, place)
             else:
                 self.form(client, problem)
         elif path == b"/":
@@ -242,8 +300,17 @@ class Portal:
         if problem:
             self.send(client, '<p class="e">' + escape(problem) + "</p>")
         self.send(client, FORM_TOP)
+        if self.keep:
+            self.send(client, '<option value="' + KEEP + '">Keep using ' + escape(self.keep) + "</option>")
         for name in self.networks:
-            self.send(client, '<option value="' + escape(name) + '">' + escape(name) + "</option>")
+            if name != self.keep:
+                self.send(client, '<option value="' + escape(name) + '">' + escape(name) + "</option>")
+        place = self.place
+        self.send(client, FORM_WIFI + (escape(place.query) if place else ""))
+        self.send(client, FORM_MILES)
+        self.send(client, options([(m, MILES_TEXT[m]) for m in places.MILES], place.miles if place else 4))
+        self.send(client, FORM_LOOKING)
+        self.send(client, options([(d, LOOKING_TEXT[d]) for d in places.DIRECTIONS], place.looking if place else "any"))
         self.send(client, FORM_END)
         self.send(client, PAGE_END)
 
@@ -315,6 +382,7 @@ class Screen:
 
 def run(reason):
     """Run setup. Always ends by restarting the board."""
+    import os
     import board
     import busio
     import microcontroller
@@ -326,7 +394,9 @@ def run(reason):
     watchdog.timeout = WATCHDOG
     watchdog.mode = WatchDogMode.RESET
     try:
-        known = wifi_store.load()
+        saved = wifi_store.load()
+        known = saved[0] if saved else os.getenv("CIRCUITPY_WIFI_SSID")
+        place = places.load()
         print("WiFi setup. Join", AP_NAME)
         screen = Screen()
         screen.show("WiFi setup", "Starting", "")
@@ -345,9 +415,12 @@ def run(reason):
 
         problem = None
         if reason == wifi_store.SETUP_FAILED:
-            problem = ("Couldn't connect to " + known[0] + ". Check the password, or choose another network."
-                       if known else "Couldn't connect to the WiFi.")
-        portal = Portal(esp, address, networks, problem, watchdog.feed)
+            problem = "Couldn't connect to " + (known or "the WiFi") + ". Check the password, or choose another network."
+        elif reason == wifi_store.SETUP_PLACE and place:
+            problem = "Couldn't find " + place.query + ". Check it, or try your ZIP code."
+        portal = Portal(esp, address, networks, problem, watchdog.feed,
+                        known if reason in (wifi_store.SETUP_CHANGE, wifi_store.SETUP_PLACE) else None,
+                        place, not place and not os.getenv("BOUNDS_BOX"))
         print("Setup page at http://" + portal.address + "/ mem_free:", gc.mem_free())
 
         steps = (
@@ -365,20 +438,24 @@ def run(reason):
                 if step != -1 or not step_ends:
                     step = -1
                     step_ends = now
-                    screen.show("Pick your", "WiFi on", "your phone")
+                    screen.show("Fill in", "page on", "your phone")
             elif now >= step_ends:
                 step = (step + 1) % len(steps)
                 seconds, lines = steps[step]
                 screen.show(*lines)
                 step_ends = now + seconds
-            if reason == wifi_store.SETUP_FAILED and now - portal.last_used > IDLE_RESTART:
+            if reason != wifi_store.SETUP_NO_WIFI and now - portal.last_used > IDLE_RESTART:
                 print("Nobody is using setup, trying the WiFi again")
                 break
             time.sleep(0.02)
 
         if portal.saved:
-            wifi_store.save(*portal.saved)
-            print("WiFi details saved")
+            wifi, place = portal.saved
+            if wifi:
+                wifi_store.save(*wifi)
+            if place:
+                places.save(place)
+            print("Saved. New WiFi:", bool(wifi), "New place:", bool(place))
             screen.show("Saved!", "Connecting", "")
             time.sleep(2)  # let the phone finish loading the page
     except Exception as e:  # never get stuck here: a restart tries the WiFi, then setup, again

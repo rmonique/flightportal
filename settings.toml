@@ -6,6 +6,7 @@ CIRCUITPY_WIFI_PASSWORD = "wifi password"
 
 # Area to search for flights: top latitude, bottom latitude, left longitude, right longitude
 # (so this example is central London). Keep it small - roughly what you can see from your window.
+# A place set from the phone setup page is used instead of this.
 BOUNDS_BOX = "51.6,51.4,-0.3,-0.1"
 
 # Optional: ignore flights above this altitude in feet, e.g. 15000. 0 = show any altitude.

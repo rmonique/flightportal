@@ -9,6 +9,7 @@ import sys
 from urllib.parse import quote_plus, urlencode
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import place as places  # noqa: E402
 import wifi_setup as ws  # noqa: E402
 import wifi_store as store  # noqa: E402
 
@@ -111,10 +112,21 @@ def test_form():
         assert ws.parse_form(urlencode(fields).encode()) == fields
     assert ws.url_decode(b"100%") == "100%" and ws.url_decode(b"%zz") == "%zz"
     assert ws.url_decode(b"%41") == "A" and ws.url_decode(quote_plus("a b").encode()) == "a b"
-    assert ws.check_details({"n": "A", "t": "B", "p": "12345678"}) == ("A", "12345678", None)
-    assert ws.check_details({"n": "", "t": "B", "p": ""}) == ("B", "", None)
+    assert ws.check_wifi({"n": "A", "t": "B", "p": "12345678"}) == (("A", "12345678"), None)
+    assert ws.check_wifi({"n": "", "t": "B", "p": ""}) == (("B", ""), None)
+    assert ws.check_wifi({"n": ws.KEEP, "p": ""}) == (None, None)
     for bad in ({}, {"n": "A", "p": "short"}, {"n": "A", "p": "x" * 64}, {"t": "x" * 33}):
-        assert ws.check_details(bad)[2], bad
+        assert ws.check_wifi(bad)[1], bad
+    assert ws.check_place({"w": " "}, None, True)[1] and ws.check_place({"w": " "}, None, False) == (None, None)
+    new, problem = ws.check_place({"w": " 02127 ", "m": "8", "d": "south"}, None, True)
+    assert (new.query, new.miles, new.looking, new.found, problem) == ("02127", 8, "south", False, None)
+    new = ws.check_place({"w": "x", "m": "99", "d": "up"}, None, True)[0]
+    assert (new.miles, new.looking) == (4, "any")
+    now = places.Place("02127", 4, "any", 42.3, -71.0, -18000, "Boston, MA")
+    assert ws.check_place({"w": "02127", "m": "4", "d": "any"}, now, False) == (None, None)
+    new = ws.check_place({"w": "02127", "m": "2", "d": "any"}, now, False)[0]
+    assert new.found and new.miles == 2 and new.name == "Boston, MA"  # no second lookup
+    assert not ws.check_place({"w": "02128", "m": "4", "d": "any"}, now, False)[0].found
 
 
 def test_page():
@@ -133,7 +145,7 @@ def test_page():
     ask(portal, b"POST /save HTTP/1.1\r\nContent-Length: 5\r\n\r\nn=%ff")
     assert portal.saved is None
     assert "Saved" in post(portal, {"n": "", "t": "My & Net", "p": "p+a=s s%1"}, split=True)
-    assert portal.saved == ("My & Net", "p+a=s s%1")
+    assert portal.saved == (("My & Net", "p+a=s s%1"), None)
     assert portal.esp.closed == 11 and not portal.clients
     # Connections a phone opens but never uses mustn't hold up the others, and are dropped in the end
     portal.esp.waiting += [[], []]
@@ -144,6 +156,22 @@ def test_page():
         state[1] = 0
     portal.poll()
     assert not portal.clients
+
+
+def test_page_again():
+    """Coming back to change things: the current WiFi can be kept, and the place is filled in."""
+    place = places.Place('O"Fallon', 8, "west", 38.6, -89.9, -21600, "O'Fallon, IL")
+    portal = ws.Portal(FakeEsp(), ws.DEFAULT_ADDRESS, ["Home", "Other net"], None, keep="Home", place=place)
+    page = ask(portal, b"GET / HTTP/1.1\r\n\r\n")
+    assert '<option value="*keep">Keep using Home</option><option value="Other net">' in page
+    assert 'value="O&quot;Fallon"' in page and '"8" selected' in page and '"west" selected' in page
+    assert page.count(" selected") == 2
+    page = post(portal, {"n": ws.KEEP, "t": "", "p": "", "w": "Quincy, MA", "m": "2", "d": "north"})
+    assert "join <b>Home</b>" in page and "looks up <b>Quincy, MA</b>" in page
+    wifi, new = portal.saved
+    assert wifi is None and (new.query, new.miles, new.looking) == ("Quincy, MA", 2, "north")
+    portal = ws.Portal(FakeEsp(), ws.DEFAULT_ADDRESS, ["Home"], place_needed=True)
+    assert "Type your ZIP" in post(portal, {"n": "Home", "p": "12345678", "w": ""}) and portal.saved is None
 
 
 def test_dns():

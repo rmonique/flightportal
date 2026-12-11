@@ -1,5 +1,6 @@
 # If the last run couldn't get online, open the phone setup page instead of the flight display.
 # First thing, while memory is still free. It ends by restarting the board.
+import place as places
 import wifi_store
 setup_reason = wifi_store.take_setup_request()
 if setup_reason:
@@ -125,8 +126,19 @@ ESP_RESET_WAIT=1
 WIFI_ATTEMPTS=5
 #Area to search for flights, see settings.toml
 BOUNDS_BOX=os.getenv("BOUNDS_BOX")
-if not BOUNDS_BOX:
-    raise ValueError("Missing BOUNDS_BOX in settings.toml")
+# A place set from the phone setup page is used instead of BOUNDS_BOX, UTC_OFFSET and DST_RULE
+PLACE=places.load()
+if PLACE and PLACE.found:
+    BOUNDS_BOX=places.make_box(PLACE.lat, PLACE.lon, PLACE.miles, PLACE.looking)
+    UTC_OFFSET=PLACE.offset  # includes daylight saving, and is refreshed with the weather
+    DST_RULE="NONE"
+    if PLACE.looking in ("north", "south"):
+        FLIP_PLANE_DIRECTION=(PLACE.looking=="south")  # looking south, east is on your left
+    print("Place set from the phone page, box", BOUNDS_BOX)
+elif not PLACE and not BOUNDS_BOX:
+    print("No place set, opening the setup page")
+    wifi_store.request_setup(wifi_store.SETUP_PLACE)
+    microcontroller.reset()
 
 # Colour theme: a name in themes.THEMES, or "auto" to pick one from the date (themes.AUTO_THEMES).
 # Colours are applied by apply_theme() once everything is set up, and again when "auto" switches.
@@ -148,7 +160,7 @@ TEXT_SPEED=0.04
 #URLs
 FLIGHT_SEARCH_HEAD="https://data-cloud.flightradar24.com/zones/fcgi/feed.js?bounds="
 FLIGHT_SEARCH_TAIL="&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=0&air=1&vehicles=0&estimated=0&maxage=14400&gliders=0&stats=0&ems=1&limit="+str(SEARCH_LIMIT)
-FLIGHT_SEARCH_URL=FLIGHT_SEARCH_HEAD+BOUNDS_BOX+FLIGHT_SEARCH_TAIL
+FLIGHT_SEARCH_URL=FLIGHT_SEARCH_HEAD+(BOUNDS_BOX or "")+FLIGHT_SEARCH_TAIL
 # Deprecated URL used to return less JSON than the long details URL, but can give ambiguous results
 # FLIGHT_DETAILS_HEAD="https://api.flightradar24.com/common/v1/flight/list.json?&fetchBy=flight&page=1&limit=1&maxage=14400&query="
 
@@ -226,8 +238,16 @@ def feed_sleep(total_seconds, step_seconds=0.5):
         remaining = end - time.monotonic()
         if remaining <= 0:
             break
-        orientation.update(display)
-        time.sleep(min(step_seconds, remaining))
+        check_motion()
+        time.sleep(min(step_seconds, remaining, 0.5))  # often enough to notice being shaken
+
+# Turn the picture if the case was turned, and open the setup page if it's being shaken
+def check_motion():
+    orientation.update(display)
+    if orientation.shaken:
+        print("Shaken, opening the setup page")
+        wifi_store.request_setup(wifi_store.SETUP_CHANGE)
+        microcontroller.reset()
 
 def safe_text(value):
     return value if value else ""
@@ -517,11 +537,11 @@ def weather_url():
         return None
     unit="fahrenheit" if TEMP_UNIT=="F" else "celsius"
     return ("https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+
-            "&current=temperature_2m&temperature_unit="+unit)
+            "&current=temperature_2m&timezone=auto&temperature_unit="+unit)
 
 def update_weather():
-    global temp_value, temp_time, last_weather_attempt
-    if not SHOW_TEMP:
+    global temp_value, temp_time, last_weather_attempt, UTC_OFFSET
+    if not SHOW_TEMP and not PLACE:
         return
     now=time.monotonic_ns()
     if last_weather_attempt is not None:
@@ -540,7 +560,10 @@ def update_weather():
         if response.status_code!=200:
             print("Weather HTTP status:", response.status_code)
             return
-        t=safe_get(response.json(), "current", "temperature_2m")
+        weather=response.json()
+        if PLACE and isinstance(weather.get("utc_offset_seconds"), int):
+            UTC_OFFSET=weather["utc_offset_seconds"]  # keeps up with daylight saving
+        t=safe_get(weather, "current", "temperature_2m")
         if t is None:
             print("Weather response had no temperature")
             return
@@ -856,8 +879,8 @@ def idle_wait(total_seconds, night=False):
         remaining=end-time.monotonic()
         if remaining<=0:
             break
-        step=0.1 if (SHOW_CLOCK and (ring_active(night) or particles_active(night))) else 1
-        orientation.update(display)
+        step=0.1 if (SHOW_CLOCK and (ring_active(night) or particles_active(night))) else 0.5
+        check_motion()
         time.sleep(min(step, remaining))
 
 
@@ -1158,7 +1181,54 @@ def get_flights():
 
 # Actual doing of things - loop forever quering fr24, processing any results and waiting to query again
 
+# Look up the place typed into the phone setup page, show what was found, and restart to use it
+def look_up_place():
+    def get_json(url):
+        w.feed()
+        response=wifi.get(url, headers={"Accept": "application/json"}, timeout=REQUEST_TIMEOUT)
+        try:
+            if response.status_code==404:
+                return None
+            if response.status_code!=200:
+                raise RuntimeError("HTTP status "+str(response.status_code))
+            return response.json()
+        finally:
+            response.close()
+            w.feed()
+
+    label1.text="Looking up"
+    label2.text="your place"
+    for attempt in range(3):
+        gc.collect()
+        try:
+            found=places.look_up(PLACE, get_json)
+        except (RuntimeError, OSError, ValueError, KeyError, TimeoutError, MemoryError, requests.OutOfRetries) as e:
+            print("Place lookup error:", e.__class__.__name__, e)
+            feed_sleep(5)
+            continue
+        if not found:
+            print("No such place")
+            label1.text="Can't find"
+            feed_sleep(3)
+            wifi_store.request_setup(wifi_store.SETUP_PLACE)
+            microcontroller.reset()
+        places.save(PLACE)
+        print("Place found")
+        label1.text="Found:"
+        for _ in range(2):
+            label2.x=display.width+1
+            label2.text=PLACE.name
+            scroll(label2)
+        microcontroller.reset()
+    print("Couldn't reach the place lookup, restarting to try again")
+    label1.text="No reply,"
+    label2.text="retrying"
+    feed_sleep(30)
+    microcontroller.reset()
+
 checkConnection()
+if PLACE and not PLACE.found:
+    look_up_place()
 
 last_flight=''
 failed_flight=''

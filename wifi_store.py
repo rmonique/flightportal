@@ -15,6 +15,8 @@ _NAME = _START + _HEADER
 SETUP_NO = 0
 SETUP_FAILED = 1   # couldn't join any known network
 SETUP_NO_WIFI = 2  # no network has been set yet
+SETUP_CHANGE = 3   # asked for, by shaking the display
+SETUP_PLACE = 4    # no place set, or it couldn't be found
 
 
 def _nvm():
@@ -47,7 +49,7 @@ def save(ssid, password, nvm=None):
 
 
 def clear(nvm=None):
-    """Forget the saved network, e.g. before giving the board away."""
+    """Forget the saved network."""
     nvm = _nvm() if nvm is None else nvm
     nvm[_START:_NAME + 32 + 63] = bytes(_HEADER + 32 + 63)
 
@@ -64,8 +66,15 @@ def request_setup(reason, nvm=None):
 def take_setup_request(nvm=None):
     """Why setup was requested (0 if it wasn't). Clears the request, so a restart tries WiFi again."""
     nvm = _nvm() if nvm is None else nvm
-    if bytes(nvm[_START:_START + 3]) != _MAGIC or nvm[_FLAG] not in (SETUP_FAILED, SETUP_NO_WIFI):
+    if bytes(nvm[_START:_START + 3]) != _MAGIC or nvm[_FLAG] not in (SETUP_FAILED, SETUP_NO_WIFI, SETUP_CHANGE, SETUP_PLACE):
         return SETUP_NO
     reason = nvm[_FLAG]
     nvm[_FLAG] = SETUP_NO
     return reason
+
+
+def forget_everything(nvm=None):
+    """Forget the saved network and place, before giving the board away."""
+    import place
+    clear(nvm)
+    place.clear(nvm)
